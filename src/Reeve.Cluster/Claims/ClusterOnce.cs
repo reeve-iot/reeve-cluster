@@ -41,7 +41,7 @@ internal sealed partial class ClusterOnce(
             {
                 if (inserted.Value is not { } granted || !OnceDecisions.MayStart(inserted.Cancelled))
                 {
-                    LogUnknown(logger, key);
+                    LogUnknown(logger, LogText.Safe(key)!);
                     return new OnceResult.Unknown();
                 }
 
@@ -53,7 +53,7 @@ internal sealed partial class ClusterOnce(
             var read = await Bounded(bound => rows.ReadAsync(stored, bound), cancellationToken).ConfigureAwait(false);
             if (read.Cancelled)
             {
-                LogInDoubt(logger, key);
+                LogInDoubt(logger, LogText.Safe(key)!);
                 return new OnceResult.InDoubt();
             }
 
@@ -66,7 +66,7 @@ internal sealed partial class ClusterOnce(
                 case OnceConflictAction.Running:
                     return new OnceResult.Running(read.Value!.Value.HolderReplica);
                 default:
-                    LogInDoubt(logger, key);
+                    LogInDoubt(logger, LogText.Safe(key)!);
                     return new OnceResult.InDoubt();
             }
         }
@@ -92,7 +92,7 @@ internal sealed partial class ClusterOnce(
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            LogCompletionFailed(logger, e, key);
+            LogCompletionFailed(logger, e, LogText.Safe(key)!);
             return new OnceResult.CompletionUnknown();
         }
     }

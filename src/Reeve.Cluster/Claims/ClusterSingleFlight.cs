@@ -41,7 +41,7 @@ internal sealed partial class ClusterSingleFlight(
             var read = await BoundedAsync(bound => rows.ReadAsync(stored, bound), cancellationToken).ConfigureAwait(false);
             if (read.Cancelled)
             {
-                LogUnknown(logger, key);
+                LogUnknown(logger, LogText.Safe(key)!);
                 return new SingleFlightResult.Unknown();
             }
 
@@ -77,7 +77,7 @@ internal sealed partial class ClusterSingleFlight(
     {
         if (token is not { } granted || !FlightDecisions.MayCompute(cancelled))
         {
-            LogUnknown(logger, key);
+            LogUnknown(logger, LogText.Safe(key)!);
             return new SingleFlightResult.Unknown();
         }
 
@@ -121,14 +121,14 @@ internal sealed partial class ClusterSingleFlight(
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            LogResultFailed(logger, e, key);
+            LogResultFailed(logger, e, LogText.Safe(key)!);
             return new SingleFlightResult.ComputedUnknown(value);
         }
     }
 
     private SingleFlightResult LoggedUnknown(string key, byte[] value)
     {
-        LogResultUnknown(logger, key);
+        LogResultUnknown(logger, LogText.Safe(key)!);
         return new SingleFlightResult.ComputedUnknown(value);
     }
 
@@ -140,7 +140,7 @@ internal sealed partial class ClusterSingleFlight(
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            LogReleaseFailed(logger, e, key);
+            LogReleaseFailed(logger, e, LogText.Safe(key)!);
         }
     }
 

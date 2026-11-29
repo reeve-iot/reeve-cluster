@@ -5,6 +5,14 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## 1.0.2 - 2026-11-29
+
+### Fixed
+
+- A carriage return or line feed in a caller-supplied kind, key or replica id is escaped (`\r`, `\n`) before it is
+  written into a log message of `IClusterAsk`, `IKeyedResources`, the command wait, `IClusterOnce` and
+  `IClusterSingleFlight`, so a key cannot forge a log line in a text sink.
+
 ## 1.0.1 - 2026-11-26
 
 ### Fixed

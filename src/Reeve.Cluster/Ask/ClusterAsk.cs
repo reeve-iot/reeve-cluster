@@ -125,7 +125,7 @@ internal sealed class ClusterAsk : IClusterAsk
         {
             if (!call.IsCancellationRequested)
             {
-                logger.LogWarning(exception, "The member row of {Replica} was not read; the request was not delivered.", replicaId);
+                logger.LogWarning(exception, "The member row of {Replica} was not read; the request was not delivered.", LogText.Safe(replicaId));
             }
 
             return AskResult.NotTaken;
@@ -194,7 +194,7 @@ internal sealed class ClusterAsk : IClusterAsk
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", kind, key);
+                logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", LogText.Safe(kind), LogText.Safe(key));
                 return (null, AskResult.NotTaken);
             }
         }
