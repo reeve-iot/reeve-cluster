@@ -13,6 +13,8 @@ process. You write a feature as if one process ran it. The library handles what 
 PostgreSQL is the only authority. Replicas hold leases in it and take themselves out of service when they cannot renew
 one. Redis is optional: it lowers latency, carries `Ask` between processes and backs faster variants of some primitives.
 
+Part of [Reeve](https://reeve-iot.dev). Available on [NuGet](https://www.nuget.org/packages/Reeve.Cluster).
+
 reeve-cluster is a library, not a service. It is built for the Reeve platform, and any ASP.NET Core service can use it.
 
 ## Limits
