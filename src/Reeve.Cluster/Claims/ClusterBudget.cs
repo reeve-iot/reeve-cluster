@@ -26,7 +26,7 @@ internal sealed partial class ClusterBudget(
         var consumed = await StatementBound.RunAsync(bound => rows.ConsumeAsync(key, id, limit, period, bound), options, time, cancellationToken).ConfigureAwait(false);
         if (consumed.Cancelled)
         {
-            LogUnknown(logger, key);
+            LogUnknown(logger, LogText.Safe(key));
         }
 
         return BudgetDecisions.Verdict(consumed.Value, consumed.Cancelled);

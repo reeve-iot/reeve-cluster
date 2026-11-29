@@ -149,7 +149,7 @@ internal sealed partial class ClusterClaims : IClusterClaims
         }
         else
         {
-            LogUnknown(logger, key);
+            LogUnknown(logger, LogText.Safe(key));
         }
 
         return answer;

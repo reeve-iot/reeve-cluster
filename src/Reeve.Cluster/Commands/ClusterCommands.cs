@@ -163,7 +163,7 @@ internal sealed class ClusterCommands(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogDebug(exception, "The command nudge for {Kind} was not published; the owner's poll takes the command.", kind);
+            logger.LogDebug(exception, "The command nudge for {Kind} was not published; the owner's poll takes the command.", LogText.Safe(kind));
         }
     }
 }

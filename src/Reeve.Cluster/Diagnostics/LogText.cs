@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Reeve.Cluster;
 
 /// <summary>
@@ -6,8 +8,10 @@ namespace Reeve.Cluster;
 /// </summary>
 internal static class LogText
 {
-    public static string? Safe(string? value) =>
-        value is null || value.AsSpan().IndexOfAny('\r', '\n') < 0
-            ? value
-            : value.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+    /// <remarks>
+    /// Always ends in <see cref="string.Replace(string, string)"/>, which returns the same instance when there is
+    /// nothing to replace; a shortcut around it would hide the sanitising from static analysis.
+    /// </remarks>
+    [return: NotNullIfNotNull(nameof(value))]
+    public static string? Safe(string? value) => value?.Replace("\r", "\\r").Replace("\n", "\\n");
 }

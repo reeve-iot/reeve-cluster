@@ -10,8 +10,9 @@ major change.
 ### Fixed
 
 - A carriage return or line feed in a caller-supplied kind, key or replica id is escaped (`\r`, `\n`) before it is
-  written into a log message of `IClusterAsk`, `IKeyedResources`, the command wait, `IClusterOnce` and
-  `IClusterSingleFlight`, so a key cannot forge a log line in a text sink.
+  written into a log message of `IClusterAsk`, `IKeyedResources`, `IClusterCommands`, `IClusterClaims`,
+  `IClusterOnce`, `IClusterSingleFlight`, `IClusterCounter` and `IClusterBudget`, so a key cannot forge a log line in
+  a text sink.
 
 ## 1.0.1 - 2026-11-26
 
