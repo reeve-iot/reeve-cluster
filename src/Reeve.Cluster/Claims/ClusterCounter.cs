@@ -15,7 +15,7 @@ internal sealed partial class ClusterCounter(ICounterRows rows, IOptions<Cluster
         var incremented = await StatementBound.RunAsync(bound => rows.IncrementAsync(key, bound), options, time, cancellationToken).ConfigureAwait(false);
         if (incremented.Cancelled)
         {
-            LogUnknown(logger, key);
+            LogUnknown(logger, LogText.Safe(key));
             return new CounterResult.Unknown();
         }
 
