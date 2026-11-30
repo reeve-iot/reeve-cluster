@@ -5,7 +5,7 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
-## Unreleased
+## 1.1.0 - 2026-11-30
 
 ### Security
 
