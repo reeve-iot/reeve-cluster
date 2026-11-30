@@ -36,6 +36,11 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
     private readonly ILogger logger;
     private readonly string replicaId;
     private readonly Guid processId;
+    private readonly string requestChannel;
+    private readonly AskRelayGuards guards;
+    private readonly SemaphoreSlim slots;
+    private long lastRefusalWarning = long.MinValue;
+    private long refusedSinceWarning;
     private readonly ConcurrentDictionary<Guid, ReplySignal> waiting = new();
     private readonly CancellationTokenSource stopping = new();
     private readonly TaskCompletionSource subscribed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,7 +54,8 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         IOptions<ClusterOptions> options,
         AskRelayTimings timings,
         TimeProvider time,
-        ILogger<AskRelay> logger)
+        ILogger<AskRelay> logger,
+        AskRelayGuards guards)
     {
         ArgumentNullException.ThrowIfNull(wire);
         ArgumentNullException.ThrowIfNull(inbound);
@@ -58,14 +64,18 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(timings);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(guards);
         this.wire = wire;
         this.inbound = inbound;
         this.timings = timings;
         this.time = time;
         this.logger = logger;
-        cells = new AskCells(wire, timings.RecordMargin, logger);
+        this.guards = guards;
+        slots = new SemaphoreSlim(this.guards.MaxConcurrentRequests, this.guards.MaxConcurrentRequests);
+        cells = new AskCells(wire, timings.RecordMargin, logger, this.guards);
         processId = identity.ProcessId;
         replicaId = options.Value.ReplicaId ?? throw new ArgumentException("ReplicaId is required.", nameof(options));
+        requestChannel = AskAddress.RequestChannel(replicaId, processId);
     }
 
     public Task Subscribed => subscribed.Task;
@@ -79,11 +89,26 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
 
     public bool Reachable => wire.IsSubscribed(AskAddress.RequestChannel(replicaId, processId));
 
+    public bool Authenticated => guards.Authenticator.Enabled;
+
+    public int InFlight => guards.MaxConcurrentRequests - slots.CurrentCount;
+
     public void Start()
     {
         if (subscribing is not null)
         {
             return;
+        }
+
+        if (!guards.Authenticator.Enabled)
+        {
+            logger.LogWarning(
+                "The Ask relay runs without ClusterRedisOptions.AskAuthenticationKey: anyone who can publish to this Redis under the key prefix can run this process's Ask handlers and forge their answers. Set a shared key on every replica.");
+        }
+        else if (guards.Authenticator.AcceptsUnauthenticated)
+        {
+            logger.LogWarning(
+                "ClusterRedisOptions.AcceptUnauthenticatedAsks is on: the Ask relay signs what it sends but still accepts unauthenticated requests and answers. Turn it off once every replica has the key.");
         }
 
         subscribing = Flowless(() => SubscribeAsync(stopping.Token));
@@ -116,9 +141,18 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
     private async Task<DeliveryOutcome> DeliverAsync(AskTarget target, AskDelivery delivery, TimeSpan timeout, TimeSpan? takeTimeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delivery);
+        if (delivery.Payload.Length > guards.MaxPayloadBytes)
+        {
+            logger.LogWarning(
+                "An Ask payload of {Bytes} bytes exceeds ClusterRedisOptions.AskMaxPayloadBytes ({Max}); it was not sent.", delivery.Payload.Length, guards.MaxPayloadBytes);
+            return new DeliveryOutcome(DeliveryKind.NotTaken, null);
+        }
+
         var id = Guid.NewGuid();
         var window = AskRelayDecisions.AnswerWindow(timeout, timings.WithdrawBudget);
-        var message = new AskRequestMessage(id, processId, window, delivery).Encode();
+        var channel = AskAddress.RequestChannel(target.ReplicaId, target.ProcessId);
+        var scope = new RecordScope(channel, time.GetUtcNow());
+        var message = guards.Authenticator.Seal('q', channel, id, new AskRequestMessage(id, processId, window, delivery).Encode());
         using var signal = new ReplySignal(waiting, id);
 
         using var callEnds = new CancellationTokenSource(timeout, time);
@@ -129,7 +163,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         {
             var connectionEvents = wire.ConnectionEvents;
             var submit = await cells.SubmitAsync(
-                id, AskRelayDecisions.RecordTtl(timeout, timings.RecordMargin), AskAddress.RequestChannel(target.ReplicaId, target.ProcessId), message, wait.Token).ConfigureAwait(false);
+                id, AskRelayDecisions.RecordTtl(timeout, timings.RecordMargin), channel, message, wait.Token).ConfigureAwait(false);
             var step = AskRelayDecisions.AfterSubmit(submit);
             if (step.Action == CallerAction.End)
             {
@@ -146,7 +180,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
                         untilTaken = null;
                         using var takeBudget = new CancellationTokenSource(timings.WithdrawBudget, time);
                         using var takeWithdrawEnds = CancellationTokenSource.CreateLinkedTokenSource(wait.Token, takeBudget.Token);
-                        var early = await cells.WithdrawAsync(id, takeWithdrawEnds.Token).ConfigureAwait(false);
+                        var early = await cells.WithdrawAsync(id, scope, takeWithdrawEnds.Token).ConfigureAwait(false);
                         if (AskRelayDecisions.AtTakeBound(early, wire.ConnectionEvents != connectionEvents) is { Action: CallerAction.End } settled)
                         {
                             return settled.Outcome!.Value;
@@ -157,7 +191,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
 
                     using var woken = untilTaken is null ? null : CancellationTokenSource.CreateLinkedTokenSource(wait.Token, untilTaken.Token);
                     await signal.WaitAsync(timings.PollInterval, time, woken?.Token ?? wait.Token).ConfigureAwait(false);
-                    var (cell, read) = await cells.ReadAsync(id, wait.Token).ConfigureAwait(false);
+                    var (cell, read) = await cells.ReadAsync(id, scope, wait.Token).ConfigureAwait(false);
                     if (read && AskRelayDecisions.OnObserved(cell) is { Action: CallerAction.End } ended)
                     {
                         return ended.Outcome!.Value;
@@ -167,7 +201,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
 
             using var budget = new CancellationTokenSource(timings.WithdrawBudget, time);
             using var withdrawEnds = CancellationTokenSource.CreateLinkedTokenSource(callEnds.Token, budget.Token);
-            var withdrawal = await cells.WithdrawAsync(id, withdrawEnds.Token).ConfigureAwait(false);
+            var withdrawal = await cells.WithdrawAsync(id, scope, withdrawEnds.Token).ConfigureAwait(false);
             return AskRelayDecisions.AfterWithdrawal(withdrawal, wire.ConnectionEvents != connectionEvents);
         }
         finally
@@ -249,29 +283,89 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
 
     private void OnRequest(byte[] bytes)
     {
-        if (AskRequestMessage.TryDecode(bytes) is not { } request)
+        if (bytes.Length > guards.MaxMessageBytes)
+        {
+            Refused($"a message of {bytes.Length} bytes exceeds the relay's limit");
+            return;
+        }
+
+        var opened = guards.Authenticator.OpenRequest(requestChannel, bytes, AskRequestMessage.IdOf);
+        if (!opened.Accepted)
+        {
+            Refused(opened.Verdict switch
+            {
+                AskOpen.Forged => "it is not authenticated by this cluster's key",
+                AskOpen.Stale => "its issue time is outside AskAuthenticationMaxClockSkew",
+                AskOpen.Replayed => "its id was seen before (a replay)",
+                _ => "it is malformed",
+            });
+            return;
+        }
+
+        if (AskRequestMessage.TryDecode(opened.Body!) is not { } request)
         {
             logger.LogDebug("Ignored a malformed Ask request message.");
             return;
         }
 
-        _ = Flowless(() => ReceiveAsync(request));
+        if (request.Delivery.Payload.Length > guards.MaxPayloadBytes)
+        {
+            Refused($"its payload of {request.Delivery.Payload.Length} bytes exceeds AskMaxPayloadBytes");
+            return;
+        }
+
+        if (!slots.Wait(0))
+        {
+            Refused($"all {guards.MaxConcurrentRequests} slots (AskMaxConcurrentRequests) are busy");
+            return;
+        }
+
+        _ = Flowless(async () =>
+        {
+            try
+            {
+                await ReceiveAsync(request).ConfigureAwait(false);
+            }
+            finally
+            {
+                slots.Release();
+            }
+        });
+    }
+
+    private void Refused(string why)
+    {
+        var now = time.GetTimestamp();
+        var last = Interlocked.Read(ref lastRefusalWarning);
+        var refused = Interlocked.Increment(ref refusedSinceWarning);
+        if (last != long.MinValue && time.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1))
+        {
+            logger.LogDebug("Ignored an Ask request: {Why}.", why);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref lastRefusalWarning, now, last) == last)
+        {
+            Interlocked.Exchange(ref refusedSinceWarning, 0);
+            logger.LogWarning("Ignored an Ask request: {Why}. {Count} request(s) were ignored since the last such warning; the caller ends NotTaken.", why, refused);
+        }
     }
 
     private async Task ReceiveAsync(AskRequestMessage request)
     {
         try
         {
+            var scope = new RecordScope(requestChannel, time.GetUtcNow());
             using var answerBy = new CancellationTokenSource(request.Window, time);
             var reservation = await inbound.ReserveAsync(request.Delivery, answerBy.Token).ConfigureAwait(false);
             if (!reservation.IsReserved)
             {
-                await cells.DeclineAsync(request.RequestId, reservation.Reason ?? DeclineReason.Absent, answerBy.Token).ConfigureAwait(false);
+                await cells.DeclineAsync(request.RequestId, scope, reservation.Reason ?? DeclineReason.Absent, answerBy.Token).ConfigureAwait(false);
                 await NotifyAsync(request).ConfigureAwait(false);
                 return;
             }
 
-            var taken = await cells.TakeAsync(request.RequestId, answerBy.Token).ConfigureAwait(false);
+            var taken = await cells.TakeAsync(request.RequestId, scope, answerBy.Token).ConfigureAwait(false);
             if (!AskRelayDecisions.StartsHandler(taken))
             {
                 logger.LogDebug("An Ask request was not taken here ({End}); no handler started.", taken);
@@ -281,7 +375,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
             var answer = await reservation.Start().ConfigureAwait(false);
             if (answer.Kind != AskAnswerKind.Unanswered)
             {
-                await WriteAnswerAsync(request, answer, answerBy.Token).ConfigureAwait(false);
+                await WriteAnswerAsync(request, scope, answer, answerBy.Token).ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -290,11 +384,11 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         }
     }
 
-    private async Task WriteAnswerAsync(AskRequestMessage request, AskAnswer answer, CancellationToken answerBy)
+    private async Task WriteAnswerAsync(AskRequestMessage request, RecordScope scope, AskAnswer answer, CancellationToken answerBy)
     {
         while (true)
         {
-            var end = await cells.AnswerAsync(request.RequestId, answer, answerBy.IsCancellationRequested ? CancellationToken.None : answerBy).ConfigureAwait(false);
+            var end = await cells.AnswerAsync(request.RequestId, scope, answer, answerBy.IsCancellationRequested ? CancellationToken.None : answerBy).ConfigureAwait(false);
             if (AskRelayDecisions.AfterAnswerWrite(end, answerBy.IsCancellationRequested) == AnswerStep.Done)
             {
                 if (end == AnswerEnd.Written)

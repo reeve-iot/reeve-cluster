@@ -193,7 +193,7 @@ is bounded by that interval. The record is best effort, and no decision reads it
 | `skips` | open skips |
 | `floors` | the version and protocol floors, who moved one last and when |
 | `replication` | `enabled`, `outcome` (`NoStandby`, `Synchronous`, `NotSynchronous`, `Unreadable`), `warning`, `walsenders`, `synchronousStandbyNames`, `synchronousCommit`, `checkedAt` |
-| `ask` (with the Redis package) | `subscriptions`: `holding`, `lost` or `not-subscribed` |
+| `ask` (with the Redis package) | `subscriptions`: `holding`, `lost` or `not-subscribed`; `reachable`; `authenticated` (an `AskAuthenticationKey` is set); `inFlight` (relayed requests running) |
 
 - A failed write is logged as a warning once per streak, and the next tick retries.
 - A source that throws, is cancelled by anything but the host's stop, or does not answer within the interval drops its
@@ -208,7 +208,8 @@ is bounded by that interval. The record is best effort, and no decision reads it
 `app.MapReeveClusterStatus(pattern = "/reeve/status")` maps one `GET` that answers every member's row with its
 sections and fence history. It is exempt from the fence and the read index. It adds no authorization, and its body
 names operators, skip reasons, unit keys and exact versions, so add your own and keep the sign-in route exempt, so an
-operator can still reach it on a fenced fleet.
+operator can still reach it on a fenced fleet. Without authorization metadata or a fallback policy it answers
+`403 status_endpoint_unprotected`; `AllowAnonymous()` serves it open on purpose.
 
 ```csharp
 app.MapReeveClusterStatus("/status").RequireAuthorization();

@@ -118,7 +118,7 @@ public sealed class RedisWakeupTests : IClassFixture<RedisFixture>
         options.EndPoints.Add("127.0.0.1:1");
         await using var multiplexer = await ConnectionMultiplexer.ConnectAsync(options);
         Assert.False(multiplexer.IsConnected);
-        using var channel = new RedisWakeupChannel(multiplexer, Options.Create(new ClusterRedisOptions()), NullLogger<RedisWakeupChannel>.Instance);
+        using var channel = new RedisWakeupChannel(multiplexer, Options.Create(new ClusterRedisOptions()), NullLogger<RedisWakeupChannel>.Instance, TimeProvider.System);
         var heard = new List<Wakeup>();
         using var _ = channel.Subscribe(WakeupKind.Applied, heard.Add);
 
@@ -171,7 +171,7 @@ public sealed class RedisWakeupTests : IClassFixture<RedisFixture>
     {
         var multiplexer = await redis.ConnectAsync();
         var channel = new RedisWakeupChannel(
-            multiplexer, Options.Create(new ClusterRedisOptions { KeyPrefix = prefix }), NullLogger<RedisWakeupChannel>.Instance);
+            multiplexer, Options.Create(new ClusterRedisOptions { KeyPrefix = prefix }), NullLogger<RedisWakeupChannel>.Instance, TimeProvider.System);
         return new Rig(multiplexer, channel);
     }
 

@@ -81,7 +81,7 @@ places only the kinds its own replica registers.
 | `AddReeveClusterAspNetCore(o => ...)` | `Reeve.Cluster.AspNetCore` | The filters, the exception handler, the HTTP options; makes `ProxyReadTimeout` and `ActionTimeBudget` required |
 | `AddHealthChecks().AddReeveClusterReadiness(name, tags)` | `Reeve.Cluster.AspNetCore` | The readiness check |
 | `app.UseReeveCluster()` | `Reeve.Cluster.AspNetCore` | The scope middleware, routing and the fence middleware |
-| `MapReeveClusterSkips(pattern)`, `MapReeveClusterStatus(pattern)` | `Reeve.Cluster.AspNetCore` | The skip endpoint (`/reeve/skips`) and the status endpoint (`/reeve/status`); neither adds authorization |
+| `MapReeveClusterSkips(pattern)`, `MapReeveClusterStatus(pattern)` | `Reeve.Cluster.AspNetCore` | The skip endpoint (`/reeve/skips`) and the status endpoint (`/reeve/status`); neither adds authorization, and both answer `403` until the application adds authorization metadata or a fallback policy |
 | `.AllowWhenFenced()`, `.SkipReadIndex()`, `.AcknowledgeWrites()` | `Reeve.Cluster.AspNetCore` | Endpoint conventions: serve in every phase, skip the read index, await the write's acknowledgement |
 | `AddReeveClusterRedis(o => ...)` | `Reeve.Cluster.Redis` | Wake-ups, the `Ask` relay, `FenceRedis` |
 | `AddReeveClusterRedisClaims(policy)`, `...SingleFlight(policy)`, `...Budget(policy)`, `...Slots(policy)`, `...Counter()` | `Reeve.Cluster.Redis` | The Redis primitives; they need the `Primitives` area |

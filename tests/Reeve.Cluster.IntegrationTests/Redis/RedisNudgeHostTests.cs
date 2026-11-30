@@ -61,7 +61,7 @@ public sealed class RedisNudgeHostTests : IClassFixture<PostgresFixture>, IClass
         using var other = new RedisWakeupChannel(
             await ConnectAsync(redis.ConnectionString),
             Options.Create(new ClusterRedisOptions { KeyPrefix = prefix }),
-            NullLogger<RedisWakeupChannel>.Instance);
+            NullLogger<RedisWakeupChannel>.Instance, TimeProvider.System);
 
         var token = (await Store.InsertAsync(Kind, "k", "r1", Epoch, CancellationToken.None))!.Value;
         await NudgeUntilAsync(other, () => unit.Acquired.Reader.TryPeek(out _));

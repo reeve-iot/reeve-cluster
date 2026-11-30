@@ -390,7 +390,8 @@ internal sealed class RelayRig : IAsyncDisposable
 
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    public RelayRig(IAskInbound target, FakeWire? wire = null, IAskInbound? caller = null, TimeProvider? time = null, AskRelayTimings? timings = null, TimeProvider? targetTime = null)
+    public RelayRig(IAskInbound target, FakeWire? wire = null, IAskInbound? caller = null, TimeProvider? time = null, AskRelayTimings? timings = null, TimeProvider? targetTime = null,
+        AskRelayGuards? targetGuards = null, AskRelayGuards? callerGuards = null)
     {
         this.time = time ?? TimeProvider.System;
         this.timings = timings ?? Timings;
@@ -398,8 +399,8 @@ internal sealed class RelayRig : IAsyncDisposable
         Wire.Clock = this.time;
         TargetIdentity = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
         CallerIdentity = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
-        Target = Relay("b", TargetIdentity, target, targetTime);
-        Caller = Relay("a", CallerIdentity, caller ?? ReservingInbound.Echoing());
+        Target = Relay("b", TargetIdentity, target, targetTime, targetGuards);
+        Caller = Relay("a", CallerIdentity, caller ?? ReservingInbound.Echoing(), guards: callerGuards);
     }
 
     private readonly TimeProvider time;
@@ -417,8 +418,10 @@ internal sealed class RelayRig : IAsyncDisposable
 
     public AskTarget TargetAddress => new("b", TargetIdentity.ProcessId);
 
-    public AskRelay Relay(string replica, MemberIdentity identity, IAskInbound inbound, TimeProvider? clock = null) =>
-        new(Wire, inbound, identity, Options.Create(new ClusterOptions { ReplicaId = replica }), timings, clock ?? time, NullLogger<AskRelay>.Instance);
+    public AskRelay Relay(string replica, MemberIdentity identity, IAskInbound inbound, TimeProvider? clock = null, AskRelayGuards? guards = null) =>
+        new(Wire, inbound, identity, Options.Create(new ClusterOptions { ReplicaId = replica }), timings, clock ?? time, NullLogger<AskRelay>.Instance, guards ?? AskRelayGuards.Default);
+
+    public string TargetChannel => AskAddress.RequestChannel("b", TargetIdentity.ProcessId);
 
     public async Task StartAsync()
     {

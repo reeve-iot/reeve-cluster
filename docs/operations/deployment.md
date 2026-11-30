@@ -127,6 +127,14 @@ polling with more latency, and an `Ask` to another process ends `NotTaken`.
   `INFO` is refused).
 - **Key prefix.** Every key and channel is under `ClusterRedisOptions.KeyPrefix` (`reeve:` by default). Replicas that
   are to hear each other share it. Two clusters on one Redis need different prefixes, or they collide on fence keys.
+- **Trust boundary.** Redis decides nothing, but whoever can write to it under the prefix can reach the `Ask` relay.
+  Without `ClusterRedisOptions.AskAuthenticationKey` such a writer can run any registered `IAskHandler` on any replica
+  and forge the answers its callers see, and the start logs a warning. Set the same key, 32 random bytes or more, on
+  every replica from a secret (a mounted file, a secret store, or a table only the application reads), and protect
+  Redis with a password, ACLs and TLS anyway: a writer can still delete keys, which delays wake-ups and ends `Ask`s
+  `NotTaken` or `TakenUnanswered`. Forged wake-ups only cost database passes, and each replica caps them per kind
+  (`RemoteWakeupMinInterval`). Introducing and rotating the key without failing `Ask`s is in the
+  [Redis guide](../guide/redis.md#authentication-and-the-trust-boundary).
 
 For a Redis ACL that restricts keys or channels (`<p>` is the key prefix):
 

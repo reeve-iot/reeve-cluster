@@ -107,8 +107,8 @@ public sealed class RelayFaultBoundTests
         var target = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
         var self = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
         var options = Options.Create(new ClusterOptions { ReplicaId = "a" });
-        await using var targetRelay = new AskRelay(wire, ReservingInbound.Declining(DeclineReason.Absent), target, Options.Create(new ClusterOptions { ReplicaId = "b" }), AskRelayTimings.Default, time, NullLogger<AskRelay>.Instance);
-        await using var callerRelay = new AskRelay(wire, ReservingInbound.Echoing(), self, options, AskRelayTimings.Default, time, NullLogger<AskRelay>.Instance);
+        await using var targetRelay = new AskRelay(wire, ReservingInbound.Declining(DeclineReason.Absent), target, Options.Create(new ClusterOptions { ReplicaId = "b" }), AskRelayTimings.Default, time, NullLogger<AskRelay>.Instance, AskRelayGuards.Default);
+        await using var callerRelay = new AskRelay(wire, ReservingInbound.Echoing(), self, options, AskRelayTimings.Default, time, NullLogger<AskRelay>.Instance, AskRelayGuards.Default);
         targetRelay.Start();
         callerRelay.Start();
         await targetRelay.Subscribed.WaitAsync(TimeSpan.FromSeconds(10));

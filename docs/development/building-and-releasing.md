@@ -115,12 +115,18 @@ takes the published version from the tag instead: `v1.2.3` publishes `1.2.3`.
 2. Merge to `main`.
 3. Push the tag `vX.Y.Z`.
 
-The `Release` workflow runs on a `v*` tag with two jobs:
+The `Release` workflow runs on a `v*` tag with four jobs, each one after the previous:
 
 | Job | What it does |
 |---|---|
-| `tests` | Runs the `Integration` workflow ([Testing](testing.md#lanes)): the integration job and the mixed-version job against the releases `tools/previous-release.sh` names for the tag ([Mixed-version runs](testing.md#mixed-version-runs)). It does not run the nightly job. `publish` waits for it. |
-| `publish` | Builds with the version from the tag, runs the unit and architecture tests, packs the solution and pushes the packages to nuget.org with trusted publishing, then creates the GitHub Release for the tag with the version's `CHANGELOG.md` section as its notes. `NuGet/login` exchanges the workflow's OIDC token for a short-lived API key for the account in the `NUGET_USER` Actions variable, so no API key is stored. |
+| `tests` | Runs the `Integration` workflow ([Testing](testing.md#lanes)): the integration job and the mixed-version job against the releases `tools/previous-release.sh` names for the tag ([Mixed-version runs](testing.md#mixed-version-runs)). It does not run the nightly job. `build` waits for it. |
+| `build` | Builds with the version from the tag, runs the unit and architecture tests, packs the solution and uploads the packages and the version's `CHANGELOG.md` section as artifacts. It is the only release job that runs the repository's code, and its token can only read. |
+| `publish` | Runs in the `nuget` environment with `id-token: write` and nothing else. It checks nothing out: it downloads the packages and pushes them to nuget.org with trusted publishing. `NuGet/login` exchanges the workflow's OIDC token for a short-lived API key for the account in the `NUGET_USER` Actions variable, so no API key is stored; the key reaches `dotnet nuget push` through an environment variable, never through the command line's expression. |
+| `github-release` | With `contents: write` only, creates the GitHub Release for the tag with the downloaded notes. It checks nothing out. |
+
+The `nuget` environment must exist in the repository settings; protection rules on it (required reviewers, a tag
+pattern) gate the push. Every action in the workflows is pinned to a full commit SHA with its version in a comment, and
+Renovate (`helpers:pinGitHubActionDigests`) keeps the pins current. Checkouts set `persist-credentials: false`.
 
 A release that deliberately breaks compatibility with its predecessor (a major version with no mixed fleet) removes the
 mixed-version run from the `Integration` workflow's release path in the same change that announces it.

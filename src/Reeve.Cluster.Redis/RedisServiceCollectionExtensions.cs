@@ -36,6 +36,7 @@ public static class RedisServiceCollectionExtensions
             options.Configure(configure);
         }
 
+        services.TryAddSingleton(TimeProvider.System);
         services.Replace(ServiceDescriptor.Singleton<IWakeupChannel, RedisWakeupChannel>());
 
         services.Replace(ServiceDescriptor.Singleton<ITenureFence, RedisTenureFences>());

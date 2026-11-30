@@ -19,17 +19,20 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
     private readonly Channel<string> outbox = System.Threading.Channels.Channel.CreateBounded<string>(
         new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
     private readonly Task sender;
+    private readonly WakeupPacer pacer;
 
-    public RedisWakeupChannel(IConnectionMultiplexer redis, IOptions<ClusterRedisOptions> options, ILogger<RedisWakeupChannel> logger)
+    public RedisWakeupChannel(IConnectionMultiplexer redis, IOptions<ClusterRedisOptions> options, ILogger<RedisWakeupChannel> logger, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(redis);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(time);
 
         this.logger = logger;
         local = new InProcessWakeupChannel(Microsoft.Extensions.Logging.Abstractions.NullLogger<InProcessWakeupChannel>.Instance);
         subscriber = redis.GetSubscriber();
         channel = RedisChannel.Literal(ChannelName(options.Value.KeyPrefix));
+        pacer = new WakeupPacer(options.Value.RemoteWakeupMinInterval, time, w => local.PublishAsync(w).AsTask().GetAwaiter().GetResult());
 
         sender = Task.Run(SendLoopAsync);
     }
@@ -47,6 +50,7 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
     public void Dispose()
     {
         outbox.Writer.TryComplete();
+        pacer.Dispose();
         try
         {
             subscriber.Unsubscribe(channel, OnMessage, CommandFlags.FireAndForget);
@@ -56,6 +60,8 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
             logger.LogDebug(exception, "Unsubscribing from the Redis wake-up channel failed.");
         }
     }
+
+    internal const int MaxMessageBytes = 1024;
 
     internal static string ChannelName(string prefix) => prefix + "wakeup";
 
@@ -107,6 +113,12 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
 
     private void OnMessage(RedisChannel _, RedisValue value)
     {
+        if (value.Length() > MaxMessageBytes)
+        {
+            logger.LogDebug("Ignored an oversized Redis wake-up message.");
+            return;
+        }
+
         if (!TryDecode(value.ToString(), out var wakeup, out var from))
         {
             logger.LogDebug("Ignored a malformed Redis wake-up message.");
@@ -118,6 +130,6 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
             return;
         }
 
-        local.PublishAsync(wakeup).AsTask().GetAwaiter().GetResult();
+        pacer.Offer(wakeup);
     }
 }

@@ -1,1 +1,14 @@
 #nullable enable
+Reeve.Cluster.Redis.ClusterRedisOptions.AcceptUnauthenticatedAsks.get -> bool
+Reeve.Cluster.Redis.ClusterRedisOptions.AcceptUnauthenticatedAsks.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationKey.get -> byte[]?
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationKey.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationMaxClockSkew.get -> System.TimeSpan
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationMaxClockSkew.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationPreviousKeys.get -> System.Collections.Generic.IList<byte[]!>!
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxConcurrentRequests.get -> int
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxConcurrentRequests.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxPayloadBytes.get -> int
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxPayloadBytes.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.RemoteWakeupMinInterval.get -> System.TimeSpan
+Reeve.Cluster.Redis.ClusterRedisOptions.RemoteWakeupMinInterval.set -> void

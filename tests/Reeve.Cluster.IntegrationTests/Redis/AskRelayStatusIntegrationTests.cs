@@ -46,7 +46,8 @@ public sealed class AskRelayStatusIntegrationTests : IClassFixture<RedisFixture>
         Microsoft.Extensions.Options.Options.Create(new ClusterOptions { ReplicaId = replicaId }),
         AskRelayTimings.Default with { SubscribeRetry = TimeSpan.FromMilliseconds(100) },
         TimeProvider.System,
-        NullLogger<AskRelay>.Instance);
+        NullLogger<AskRelay>.Instance,
+        AskRelayGuards.Default);
 
     [Fact]
     public async Task A_channel_that_never_subscribed_is_not_held_while_Redis_answers_and_a_subscribed_one_is()

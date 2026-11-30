@@ -4,44 +4,91 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: read
+# Every job states what it needs. Only `build` runs the repository's code, and it can only read; the jobs that hold a
+# publishing credential (`publish`, `github-release`) check nothing out and run nothing from the repository.
+permissions: {}
 
 jobs:
   tests:
+    permissions:
+      contents: read
     uses: ./.github/workflows/integration.yml
 
-  publish:
+  build:
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      id-token: write
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
       - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Extract the release notes
         run: |
+          mkdir -p artifacts/release
           awk -v v="$VERSION" '$0 ~ "^## " { if (found) exit; found = index($0, "## " v " ") == 1; next } found' \
-            CHANGELOG.md > release-notes.md
-          grep -q '[^[:space:]]' release-notes.md
+            CHANGELOG.md > artifacts/release/release-notes.md
+          grep -q '[^[:space:]]' artifacts/release/release-notes.md
       - run: dotnet build Reeve.Cluster.slnx -c Release /p:Version=$VERSION
       - run: dotnet test tests/Reeve.Cluster.Tests -c Release --no-build
       - run: dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build
       - run: dotnet pack Reeve.Cluster.slnx -c Release -o artifacts/nupkg --no-build /p:Version=$VERSION
-      - uses: NuGet/login@v1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nupkg
+          path: artifacts/nupkg/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: artifacts/release/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nupkg
+          path: nupkg
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: ${{ vars.NUGET_USER }}
-      - run: >
-          dotnet nuget push "artifacts/nupkg/*.nupkg"
-          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
-          --source https://api.nuget.org/v3/index.json
+      - name: Push the packages
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "nupkg/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Reeve.Cluster $VERSION" --notes-file release-notes.md
+        run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "Reeve.Cluster ${GITHUB_REF_NAME#v}" --notes-file release/release-notes.md

@@ -73,7 +73,7 @@ public sealed class AskRelayTests : IClassFixture<RedisFixture>
         }
     }
 
-    private async Task<(ConnectionMultiplexer Multiplexer, AskRelay Relay, MemberIdentity Identity)> RelayAsync(string replica, IAskInbound inbound, string endpoint, string prefix, bool clientDefaults = false)
+    private async Task<(ConnectionMultiplexer Multiplexer, AskRelay Relay, MemberIdentity Identity)> RelayAsync(string replica, IAskInbound inbound, string endpoint, string prefix, bool clientDefaults = false, AskRelayGuards? guards = null)
     {
         var options = ConfigurationOptions.Parse(endpoint);
         options.AbortOnConnectFail = false;
@@ -89,13 +89,48 @@ public sealed class AskRelayTests : IClassFixture<RedisFixture>
         var identity = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
         var relay = new AskRelay(
             new RedisAskWire(multiplexer, Options.Create(new ClusterRedisOptions { KeyPrefix = prefix })),
-            inbound, identity, Options.Create(new ClusterOptions { ReplicaId = replica }), Timings, TimeProvider.System, NullLogger<AskRelay>.Instance);
+            inbound, identity, Options.Create(new ClusterOptions { ReplicaId = replica }), Timings, TimeProvider.System, NullLogger<AskRelay>.Instance, guards ?? AskRelayGuards.Default);
         return (multiplexer, relay, identity);
     }
 
     private static string NewPrefix() => "relay" + Guid.NewGuid().ToString("N") + ":";
 
     private static AskDelivery Member(string text = "ping") => new(null, null, null, System.Text.Encoding.UTF8.GetBytes(text));
+
+    private static AskRelayGuards Keyed() =>
+        AskRelayGuards.From(new ClusterRedisOptions { AskAuthenticationKey = [.. Enumerable.Range(0, 32).Select(i => (byte)i)] }, TimeProvider.System);
+
+    [Fact]
+    public async Task Keyed_relays_answer_over_Redis_and_a_request_published_straight_to_Redis_runs_no_handler()
+    {
+        var prefix = NewPrefix();
+        var inbound = new Echo();
+        var (tm, target, tid) = await RelayAsync("b", inbound, redis.ConnectionString, prefix, guards: Keyed());
+        var (cm, caller, _) = await RelayAsync("a", new Echo(), redis.ConnectionString, prefix, guards: Keyed());
+        await using var _1 = tm;
+        await using var _2 = cm;
+        await using var _3 = target;
+        await using var _4 = caller;
+        target.Start();
+        caller.Start();
+        await target.Subscribed.WaitAsync(TimeSpan.FromSeconds(30));
+        await caller.Subscribed.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var outcome = await caller.DeliverAsync(new AskTarget("b", tid.ProcessId), Member("signed"), Timeout, CancellationToken.None);
+        Assert.Equal(DeliveryKind.Answered, outcome.Kind);
+        Assert.Equal("signed", System.Text.Encoding.UTF8.GetString(outcome.Answer!.Response.Span));
+
+        var forged = Guid.NewGuid();
+        var db = tm.GetDatabase();
+        await db.StringSetAsync(prefix + AskAddress.Record(forged), AskCellCodec.Encode(AskCell.Pending), TimeSpan.FromSeconds(30));
+        await tm.GetSubscriber().PublishAsync(
+            RedisChannel.Literal(prefix + AskAddress.RequestChannel("b", tid.ProcessId)),
+            new AskRequestMessage(forged, Guid.NewGuid(), TimeSpan.FromSeconds(10), Member("forged")).Encode());
+        await Task.Delay(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(1, inbound.Started);
+        Assert.Equal((byte)'P', ((byte[])(await db.StringGetAsync(prefix + AskAddress.Record(forged)))!)[1]);
+    }
 
     [Fact]
     public async Task An_answer_a_handler_error_and_an_owner_lost_answer_reach_the_caller()

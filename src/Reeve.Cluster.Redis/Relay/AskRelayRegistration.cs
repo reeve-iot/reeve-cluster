@@ -32,7 +32,8 @@ internal static class AskRelayRegistration
             sp.GetRequiredService<IOptions<ClusterOptions>>(),
             AskRelayTimings.Default,
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<AskRelay>>()));
+            sp.GetRequiredService<ILogger<AskRelay>>(),
+            AskRelayGuards.From(sp.GetRequiredService<IOptions<ClusterRedisOptions>>().Value, sp.GetRequiredService<TimeProvider>())));
         services.Replace(ServiceDescriptor.Singleton<IAskTransport>(sp => sp.GetRequiredService<AskRelay>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStatusSectionSource, AskRelayStatusSection>());
         services.Insert(0, ServiceDescriptor.Singleton<IHostedService, AskRelayStartup>());

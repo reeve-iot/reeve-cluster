@@ -134,7 +134,9 @@ app.MapReeveClusterSkips("/ops/skips").RequireAuthorization();
 
 `MapReeveClusterStatus(pattern = "/reeve/status")` maps a `GET` that returns every member with its state, lease,
 version, sections and recent fences. A read that fails or exceeds `ActionTimeBudget` answers
-`503 status_unavailable`. The body names operators and versions, so protect it.
+`503 status_unavailable`. The body names operators and versions, so protect it: an endpoint with neither authorization
+metadata (`RequireAuthorization` or `AllowAnonymous`) nor a fallback policy answers `403 status_endpoint_unprotected`
+and reads nothing. Chain `AllowAnonymous()` to serve it open on purpose, for example behind a network policy.
 
 `MapReeveClusterSkips(pattern = "/reeve/skips")` opens and closes skips, the way past an entry a reconciler cannot
 apply ([troubleshooting](../operations/troubleshooting.md#a-reconciler-cannot-get-past-an-entry)). A group with no

@@ -40,9 +40,22 @@ Register only what you use. The primitives need the `Primitives` area of `AddRee
 ([registration](../reference/registration.md)). The Redis interfaces sit beside the PostgreSQL ones and return the same
 result types.
 
-`ClusterRedisOptions` has two settings. `KeyPrefix` (default `reeve:`) prefixes every key and channel. With
-`CheckEvictionPolicy` (default `true`) off, the start only warns about the eviction policy and the deployment answers
-for it.
+`ClusterRedisOptions` settings:
+
+| Setting | Default | What |
+|---|---|---|
+| `KeyPrefix` | `reeve:` | Prefixes every key and channel |
+| `CheckEvictionPolicy` | `true` | Off, the start only warns about the eviction policy and the deployment answers for it |
+| `AskAuthenticationKey` | none | Shared secret (32 bytes or more) that authenticates the `Ask` relay ([below](#authentication-and-the-trust-boundary)) |
+| `AskAuthenticationPreviousKeys` | empty | Keys that verify but do not sign, for a rotation |
+| `AcceptUnauthenticatedAsks` | `false` | With a key, also accept unsigned requests and answers; only while introducing the key |
+| `AskAuthenticationMaxClockSkew` | 30 s | How old or how far ahead an authenticated request may be |
+| `AskMaxPayloadBytes` | 1 MiB | Largest request payload and answer the relay carries |
+| `AskMaxConcurrentRequests` | 64 | Inbound relay requests this process handles at once |
+| `RemoteWakeupMinInterval` | 50 ms | Shortest time between two wake-ups of one kind passed on from Redis |
+
+A setting out of range (a key shorter than 32 bytes, a non-positive limit) fails the start with
+`ClusterConfigurationException` (`RedisOptionsInvalid`).
 
 ## The start-up check
 
@@ -179,10 +192,80 @@ A Redis that loses an acknowledged write can bring a request record back as pend
 be reported for a request whose handler ran. Do not rely on `NotTaken` across a Redis failover for work that is not
 idempotent.
 
+### Limits
+
+A payload larger than `AskMaxPayloadBytes` (1 MiB by default) is not sent, and the caller ends `NotTaken`. A larger
+inbound message or record is ignored, and a handler's answer larger than the limit reaches the caller as a
+`HandlerError`. At most `AskMaxConcurrentRequests` (64 by default) relayed requests run in this process at once; a request
+that arrives while every slot is busy is not taken, and its caller ends `NotTaken`. A handler that ignores its
+cancellation token keeps its slot until it returns. Requests a process sends to itself do not go through the relay and
+are not counted.
+
+### Authentication and the trust boundary
+
+Redis is a wake-up signal and a mailbox, never an authority. Without `AskAuthenticationKey`, the relay trusts whoever can
+write to the Redis keyspace under the prefix: such a writer can publish a request to
+`<prefix>ask:q:<process id>:<replica id>` with a pending record and make the replica run any registered `IAskHandler`,
+or overwrite `<prefix>ask:c:<request id>` with an answer the caller then returns. Many Redis deployments have no
+password, so the start logs a warning when the relay runs without a key.
+
+With a key, set to the same value on every replica:
+
+- Every request message carries an HMAC-SHA256 over the whole message, the channel it was published to (which names
+  the target process and replica), the request id and the time it was issued. A replica runs a handler only when the tag
+  verifies with its key or one of `AskAuthenticationPreviousKeys`, the issue time is within
+  `AskAuthenticationMaxClockSkew` of its own clock, and it has not seen the request id in the last two skews. A
+  captured request cannot be replayed or redirected to another process.
+- Every answer and decline record carries a tag over the record, the target channel, the request id and its issue
+  time. A caller returns `Answered` or `Declined` only when the tag verifies and the record was issued after the call
+  started; otherwise it ignores the record and ends `TakenUnanswered` (or `NotTaken`, if no target took the request).
+- The coordination states of a record (pending, taken, withdrawn) are not tagged. A writer of Redis can still delete or
+  overwrite them, which makes a call end `NotTaken` or `TakenUnanswered`, as a Redis outage would; it cannot make a
+  handler run or forge an outcome.
+
+The key authenticates; it does not encrypt. Payloads and answers travel through Redis in the clear, so a host whose
+payloads are confidential encrypts them itself (or uses TLS and ACLs on Redis). Anyone who holds the key is a replica as
+far as the relay is concerned.
+
+Supply the key from a secret, not from source. The options bind it from configuration as base64:
+
+```csharp
+// From configuration (an environment variable, a mounted secret, a vault provider), as base64:
+//   Reeve__Redis__AskAuthenticationKey=3q2+7w...==
+builder.Services.AddReeveClusterRedis(o => builder.Configuration.GetSection("Reeve:Redis").Bind(o));
+
+// From a secret file mounted into every replica:
+builder.Services.AddReeveClusterRedis(o => o.AskAuthenticationKey = File.ReadAllBytes("/run/secrets/reeve-ask-key"));
+
+// From a table of the application's own database, read once at start (IAskKeyStore is the application's own type):
+builder.Services.AddOptions<ClusterRedisOptions>()
+    .Configure<IAskKeyStore>((o, store) => o.AskAuthenticationKey = store.LoadKey());
+```
+
+Generate a key with `openssl rand -base64 32`. A key kept in PostgreSQL is only as safe as the database role that can
+read it; keep it in a table the application's role reads and nobody else writes.
+
+**Introducing the key.** A replica with a key refuses unsigned messages, and a release before the key existed cannot
+read signed ones. To add a key to a running fleet without failing `Ask`s, roll out the key with
+`AcceptUnauthenticatedAsks = true`, then roll out again with it off. The start warns while it is on.
+
+**Rotating the key.** Three rollouts: add the new key to `AskAuthenticationPreviousKeys` everywhere; make it
+`AskAuthenticationKey` with the old one in `AskAuthenticationPreviousKeys`; remove the old one. At every step each pair
+of replicas verifies what the other signs.
+
+The `ask` status section reports `authenticated` (whether a key is set) and `inFlight` (the relayed requests running
+now).
+
 ## Wake-ups
 
 Wake-ups only shorten a poll, so the cluster does not depend on their delivery. A bounded queue and a background loop
 send them, so a slow or cut Redis never delays a commit or an acknowledgement.
+
+Wake-ups are not authenticated: whoever can publish to `<prefix>wakeup` can send one, and each one makes a poller run a
+database pass early. A process passes on at most one wake-up of a kind per `RemoteWakeupMinInterval` (50 ms by
+default). The first one of a quiet kind goes through at once; those that follow within the interval are merged, one per
+target, and delivered when it ends, so a flood on the channel costs each replica at most about 20 extra passes per
+second per kind, and a legitimate wake-up at most 50 ms. `TimeSpan.Zero` passes every one.
 
 ## Troubleshooting
 
