@@ -221,11 +221,13 @@ public sealed class RelayAuthenticationTests
     [Fact]
     public async Task An_inbound_request_over_the_limit_runs_no_handler()
     {
+        var clock = new FakeTimeProvider();
         var inbound = ReservingInbound.Echoing();
-        await using var rig = new RelayRig(inbound, targetGuards: Unkeyed(maxPayload: 8));
+        await using var rig = new RelayRig(inbound, time: clock, targetGuards: Unkeyed(maxPayload: 8));
         await rig.StartAsync();
 
-        var outcome = await rig.AskTargetAsync(new byte[9], TimeSpan.FromSeconds(1));
+        var outcome = await rig.AskUntilTheWindowEndsAsync(
+            clock, targetSettled: () => rig.Wire.Commands.Contains("Publish"), payload: new byte[9]);
 
         Assert.Equal(DeliveryKind.NotTaken, outcome.Kind);
         Assert.Equal(0, inbound.Reserved);
