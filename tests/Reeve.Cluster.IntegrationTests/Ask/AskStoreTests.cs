@@ -22,14 +22,14 @@ public sealed class AskStoreTests : IClassFixture<PostgresFixture>, IAsyncLifeti
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         data = new ClusterDataSource(new ClusterOptions { ConnectionString = db.ConnectionString });
         store = new AskStore(data);
     }
 
-    public async Task DisposeAsync() => await data.DisposeAsync();
+    public async ValueTask DisposeAsync() => await data.DisposeAsync();
 
     private async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {

@@ -19,9 +19,9 @@ public sealed class StatusStoreTests : IClassFixture<PostgresFixture>, IAsyncLif
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private static ReportedSection Section(string name, int n) => new(name, $$"""{"n":{{n}}}""");
 

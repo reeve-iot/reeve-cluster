@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Npgsql;
 using Reeve.Cluster;
 using Reeve.Cluster.Harness.Containers;
-using Xunit.Abstractions;
 
 namespace Int.Log;
 
@@ -20,10 +19,10 @@ public sealed class AckCommitTests : IClassFixture<PostgresFixture>, IAsyncLifet
         this.output = output;
     }
 
-    public async Task InitializeAsync() =>
+    public async ValueTask InitializeAsync() =>
         rig = await SkipRig.CreateAsync(postgres, connectionString: c => new NpgsqlConnectionStringBuilder(c) { CommandTimeout = 1 }.ConnectionString);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SetStandbyAsync(string.Empty);
         await rig.DisposeAsync();

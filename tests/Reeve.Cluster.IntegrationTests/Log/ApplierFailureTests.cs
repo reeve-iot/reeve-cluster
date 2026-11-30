@@ -23,9 +23,9 @@ public sealed class ApplierFailureTests : IClassFixture<PostgresFixture>, IAsync
         this.postgres = postgres;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var rig in rigs)
         {

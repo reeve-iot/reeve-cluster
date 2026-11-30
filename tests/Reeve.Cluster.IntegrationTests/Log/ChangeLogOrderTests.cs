@@ -14,9 +14,9 @@ public sealed class CommitTimestampPostgres : IAsyncLifetime
 
     public string ConnectionString => container.GetConnectionString();
 
-    public Task InitializeAsync() => container.StartAsync();
+    public ValueTask InitializeAsync() => new ValueTask(container.StartAsync());
 
-    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+    public ValueTask DisposeAsync() => container.DisposeAsync();
 }
 
 public sealed class ChangeLogOrderTests : IClassFixture<CommitTimestampPostgres>

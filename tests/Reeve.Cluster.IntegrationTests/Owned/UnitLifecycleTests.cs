@@ -26,7 +26,7 @@ public sealed class UnitLifecycleTests : IClassFixture<PostgresFixture>, IAsyncL
 
     private long Epoch => host.Services.GetRequiredService<LocalPhaseGate>().Epoch!.Value;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -44,7 +44,7 @@ public sealed class UnitLifecycleTests : IClassFixture<PostgresFixture>, IAsyncL
         await AwaitServingAsync(host.Services.GetRequiredService<LocalPhaseGate>());
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         unit.ReleaseAll();
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));

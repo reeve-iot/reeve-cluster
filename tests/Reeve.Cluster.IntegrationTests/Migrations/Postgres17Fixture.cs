@@ -8,7 +8,7 @@ public sealed class Postgres17Fixture : IAsyncLifetime
 
     public string ConnectionString => container.GetConnectionString();
 
-    public Task InitializeAsync() => container.StartAsync();
+    public ValueTask InitializeAsync() => new ValueTask(container.StartAsync());
 
-    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+    public ValueTask DisposeAsync() => container.DisposeAsync();
 }

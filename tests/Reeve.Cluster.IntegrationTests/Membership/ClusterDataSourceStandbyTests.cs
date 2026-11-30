@@ -10,9 +10,9 @@ public sealed class ClusterDataSourceStandbyTests : IAsyncLifetime
 {
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder(PostgresFixture.Image).Build();
 
-    public Task InitializeAsync() => container.StartAsync();
+    public ValueTask InitializeAsync() => new ValueTask(container.StartAsync());
 
-    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+    public ValueTask DisposeAsync() => container.DisposeAsync();
 
     [Fact]
     public async Task I24_a_connection_to_a_standby_fails_with_NotPrimary()

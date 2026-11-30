@@ -23,9 +23,9 @@ public sealed class ConvergentUnitTests : IClassFixture<PostgresFixture>, IAsync
 
     public ConvergentUnitTests(PostgresFixture postgres) => this.postgres = postgres;
 
-    public async Task InitializeAsync() => db = await OwnedDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await OwnedDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         probe.Release();
         foreach (var host in hosts)

@@ -3,7 +3,6 @@ using System.Text.Json;
 using Harness.SelfTests;
 using Reeve.Cluster.Harness.Stack;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Harness.Mixed;
 

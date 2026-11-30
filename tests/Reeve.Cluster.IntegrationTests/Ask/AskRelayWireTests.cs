@@ -21,14 +21,14 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
         this.redis = redis;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         multiplexer = await redis.ConnectAsync();
         wire = new RedisAskWire(multiplexer, Options.Create(new ClusterRedisOptions { KeyPrefix = "wire" + Guid.NewGuid().ToString("N") + ":" }));
         cells = new AskCells(wire, Margin, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
     }
 
-    public async Task DisposeAsync() => await multiplexer.DisposeAsync();
+    public async ValueTask DisposeAsync() => await multiplexer.DisposeAsync();
 
     [Fact]
     public async Task A_replace_wins_only_against_the_value_it_expected_and_keeps_a_time_to_live()

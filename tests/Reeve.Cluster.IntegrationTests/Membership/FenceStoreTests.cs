@@ -15,9 +15,9 @@ public sealed class FenceStoreTests : IClassFixture<PostgresFixture>, IAsyncLife
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private Task<List<FenceHistoryRow>> ReadHistoryAsync(string id) => db.ReadFenceHistoryAsync(id);
 

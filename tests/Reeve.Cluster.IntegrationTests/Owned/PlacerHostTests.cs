@@ -19,7 +19,7 @@ public sealed class PlacerHostTests : IClassFixture<PostgresFixture>, IAsyncLife
 
     public PlacerHostTests(PostgresFixture postgres) => this.postgres = postgres;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -35,7 +35,7 @@ public sealed class PlacerHostTests : IClassFixture<PostgresFixture>, IAsyncLife
         await host.StartAsync().WaitAsync(startupBound);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await host.StopAsync(bound.Token);

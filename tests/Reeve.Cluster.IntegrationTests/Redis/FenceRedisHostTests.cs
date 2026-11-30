@@ -38,7 +38,7 @@ public sealed class FenceRedisHostTests : IClassFixture<PostgresFixture>, IClass
 
     private IDatabase Db => multiplexer.GetDatabase();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         multiplexer = await redis.ConnectAsync();
@@ -73,7 +73,7 @@ public sealed class FenceRedisHostTests : IClassFixture<PostgresFixture>, IClass
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await host.StopAsync(bound.Token);

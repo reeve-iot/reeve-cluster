@@ -9,7 +9,6 @@ using Reeve.Cluster.Core;
 using Reeve.Cluster.Harness.Containers;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 using Xunit.Sdk;
 
 namespace Int.Membership;
@@ -32,9 +31,9 @@ public sealed class MembershipLifecycleTests : IClassFixture<PostgresFixture>, I
         this.output = output;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var (host, start) in hosts)
         {
@@ -357,9 +356,9 @@ public sealed class CancelledRenewalCommitTests : IClassFixture<PostgresFixture>
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SetStandbyAsync(string.Empty);
         await db.DisposeAsync();

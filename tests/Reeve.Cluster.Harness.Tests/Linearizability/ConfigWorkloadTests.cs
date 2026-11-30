@@ -3,7 +3,6 @@ using Harness.SelfTests;
 using Reeve.Cluster.Harness.Linearizability;
 using Reeve.Cluster.Harness.Processes;
 using Reeve.Cluster.Harness.Stack;
-using Xunit.Abstractions;
 
 namespace Harness.Linearizability;
 
