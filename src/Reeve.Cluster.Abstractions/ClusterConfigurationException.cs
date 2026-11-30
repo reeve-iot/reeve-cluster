@@ -76,6 +76,9 @@ public enum ClusterConfigurationReason
 
     /// <summary>A registered context could not be checked or has mapped entities without a cluster capture interceptor.</summary>
     ContextWithoutCapture,
+
+    /// <summary>An option of the Redis package is out of range, such as an <c>Ask</c> authentication key shorter than 32 bytes.</summary>
+    RedisOptionsInvalid,
 }
 
 /// <summary>The library refused to start, use a connection, or save because the deployment's configuration or the application's registration breaks one of its assumptions.</summary>

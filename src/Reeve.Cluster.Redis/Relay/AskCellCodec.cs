@@ -93,6 +93,10 @@ internal sealed record AskRequestMessage(Guid RequestId, Guid CallerProcess, Tim
 {
     private const byte Tag = (byte)'Q';
 
+    /// <summary>The request id of an encoded message, read without decoding the rest.</summary>
+    public static Guid? IdOf(byte[] bytes) =>
+        bytes is { Length: >= 18 } && bytes[0] == AskCellCodec.Version && bytes[1] == Tag ? new Guid(bytes.AsSpan(2, 16)) : null;
+
     public byte[] Encode()
     {
         using var stream = new MemoryStream();

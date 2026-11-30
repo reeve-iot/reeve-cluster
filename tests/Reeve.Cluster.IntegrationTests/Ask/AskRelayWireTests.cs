@@ -11,6 +11,8 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
 {
     private static readonly TimeSpan Margin = TimeSpan.FromMilliseconds(300);
 
+    private static readonly RecordScope Scope = new("ask:q:test", DateTimeOffset.UtcNow);
+
     private readonly RedisFixture redis;
     private ConnectionMultiplexer multiplexer = null!;
     private RedisAskWire wire = null!;
@@ -55,7 +57,7 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
         await Task.Delay(500);
 
         Assert.Null((await wire.ReadAsync(AskAddress.Record(id), CancellationToken.None)).Value);
-        Assert.Equal(TakeEnd.NotPending, await cells.TakeAsync(id, CancellationToken.None));
+        Assert.Equal(TakeEnd.NotPending, await cells.TakeAsync(id, Scope, CancellationToken.None));
         Assert.False(await wire.ReplaceAsync(AskAddress.Record(id), AskCellCodec.Encode(AskCell.Pending), AskCellCodec.Encode(AskCell.Taken), TimeSpan.FromSeconds(1), CancellationToken.None));
     }
 
@@ -65,7 +67,7 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
         var id = Guid.NewGuid();
         await wire.WriteAsync(AskAddress.Record(id), AskCellCodec.Encode(AskCell.Pending), TimeSpan.FromMilliseconds(250), CancellationToken.None);
 
-        Assert.Equal(TakeEnd.TooLate, await cells.TakeAsync(id, CancellationToken.None));
+        Assert.Equal(TakeEnd.TooLate, await cells.TakeAsync(id, Scope, CancellationToken.None));
     }
 
     [Fact]
@@ -76,8 +78,8 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
             var id = Guid.NewGuid();
             await wire.WriteAsync(AskAddress.Record(id), AskCellCodec.Encode(AskCell.Pending), TimeSpan.FromSeconds(30), CancellationToken.None);
 
-            var taking = Task.Run(() => cells.TakeAsync(id, CancellationToken.None));
-            var withdrawing = Task.Run(() => cells.WithdrawAsync(id, CancellationToken.None));
+            var taking = Task.Run(() => cells.TakeAsync(id, Scope, CancellationToken.None));
+            var withdrawing = Task.Run(() => cells.WithdrawAsync(id, Scope, CancellationToken.None));
             var take = await taking;
             var withdrawal = (await withdrawing)!.Value;
 
@@ -102,13 +104,13 @@ public sealed class AskRelayWireTests : IClassFixture<RedisFixture>, IAsyncLifet
         await wire.WriteAsync(AskAddress.Record(pending), AskCellCodec.Encode(AskCell.Pending), TimeSpan.FromSeconds(30), CancellationToken.None);
         var answer = new AskAnswer(AskAnswerKind.OwnerLost, default, null);
 
-        Assert.Equal(AnswerEnd.Written, await cells.AnswerAsync(taken, answer, CancellationToken.None));
-        Assert.Equal(AnswerEnd.Refused, await cells.AnswerAsync(pending, answer, CancellationToken.None));
-        Assert.True(await cells.DeclineAsync(pending, DeclineReason.Stopping, CancellationToken.None));
-        Assert.False(await cells.DeclineAsync(taken, DeclineReason.Stopping, CancellationToken.None));
+        Assert.Equal(AnswerEnd.Written, await cells.AnswerAsync(taken, Scope, answer, CancellationToken.None));
+        Assert.Equal(AnswerEnd.Refused, await cells.AnswerAsync(pending, Scope, answer, CancellationToken.None));
+        Assert.True(await cells.DeclineAsync(pending, Scope, DeclineReason.Stopping, CancellationToken.None));
+        Assert.False(await cells.DeclineAsync(taken, Scope, DeclineReason.Stopping, CancellationToken.None));
 
-        var (answered, _) = await cells.ReadAsync(taken, CancellationToken.None);
-        var (declined, _) = await cells.ReadAsync(pending, CancellationToken.None);
+        var (answered, _) = await cells.ReadAsync(taken, Scope, CancellationToken.None);
+        var (declined, _) = await cells.ReadAsync(pending, Scope, CancellationToken.None);
         Assert.Equal(AskAnswerKind.OwnerLost, answered!.Answer!.Kind);
         Assert.Equal(DeclineReason.Stopping, declined!.Reason);
     }

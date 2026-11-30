@@ -5,6 +5,41 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## Unreleased
+
+### Security
+
+- **The `Ask` relay can authenticate its messages.** With `ClusterRedisOptions.AskAuthenticationKey` (a shared secret of
+  32 bytes or more, the same on every replica), every request message and every answer or decline record carries an
+  HMAC-SHA256 over its content, the target channel, the request id and its issue time. A replica runs a handler only
+  for a request that verifies, was issued within `AskAuthenticationMaxClockSkew` (30 s) and was not seen before, and a
+  caller reports only an answer or decline that verifies. Before, anyone able to write to the Redis keyspace could
+  make a replica run any registered `IAskHandler` and forge the answer a caller returned. Without a key the relay
+  behaves as before and the start logs a warning. `AskAuthenticationPreviousKeys` rotates the key and
+  `AcceptUnauthenticatedAsks` introduces it on a running fleet
+  ([Redis guide](docs/guide/redis.md#authentication-and-the-trust-boundary)). The key authenticates; it does not
+  encrypt.
+- **The `Ask` relay bounds its inbound work.** `ClusterRedisOptions.AskMaxPayloadBytes` (1 MiB) caps a request's payload
+  and an answer, and `AskMaxConcurrentRequests` (64) caps the relayed requests a process handles at once. A request over
+  either limit is not taken and its caller ends `NotTaken`; an answer over the payload limit reaches the caller as a
+  `HandlerError`. Before, each message started a task without bound and a payload was bounded only by Redis.
+- **Wake-ups from Redis are paced.** A process passes on at most one wake-up per kind per
+  `ClusterRedisOptions.RemoteWakeupMinInterval` (50 ms) and merges the rest, so a flood on the wake-up channel, forged
+  or not, no longer drives back-to-back database passes. A wake-up message over 1 KiB is ignored.
+- **The status endpoint refuses to serve unprotected.** Like the skip endpoint, `MapReeveClusterStatus` answers
+  `403 status_endpoint_unprotected` (`ReeveClusterStatusEndpoint.Unprotected`) and reads nothing when it has neither
+  authorization metadata nor a fallback policy. Chain `RequireAuthorization(...)`, or `AllowAnonymous()` to serve it
+  open on purpose. **Behavior change:** an application that mapped it without either now gets `403`.
+- The release workflow is split: `build` (read-only token) builds, tests and packs; `publish` (`id-token: write`,
+  `nuget` environment) pushes the packages without checking out or running repository code and passes the NuGet key
+  through an environment variable; `github-release` (`contents: write`) creates the release. Every action is pinned to
+  a commit SHA, checkouts do not persist credentials, and Renovate keeps the pins current.
+
+### Added
+
+- `ClusterConfigurationReason.RedisOptionsInvalid`, for a Redis option out of range.
+- The `ask` status section reports `authenticated` and `inFlight`.
+
 ## 1.0.2 - 2026-11-29
 
 ### Fixed

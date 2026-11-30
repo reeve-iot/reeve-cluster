@@ -19,7 +19,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         store.OnRead = () => Task.FromResult(Read());
         rig = HttpRig.Create(
             configure: services => services.AddSingleton<IStatusStore>(store),
-            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
+            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status").AllowAnonymous());
     }
 
     public ValueTask DisposeAsync() => rig.DisposeAsync();
@@ -159,7 +159,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
                 services.AddSingleton<IStatusStore>(store);
                 services.AddSingleton<TimeProvider>(clock);
             },
-            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
+            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status").AllowAnonymous());
         await bounded.PublishAsync(5);
         bounded.ToServing();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -198,7 +198,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
                 services.AddSingleton<IStatusStore>(store);
                 services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
             },
-            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
+            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status").AllowAnonymous());
         await snake.PublishAsync(5);
         snake.ToServing();
 
@@ -206,5 +206,46 @@ public sealed class StatusEndpointTests : IAsyncDisposable
 
         Assert.True(body.TryGetProperty("readAt", out _));
         Assert.True(body.GetProperty("members")[0].TryGetProperty("replicaId", out _));
+    }
+
+    [Fact]
+    public async Task A_status_endpoint_without_authorization_metadata_answers_403_and_reads_nothing()
+    {
+        var reads = 0;
+        store.OnRead = () =>
+        {
+            Interlocked.Increment(ref reads);
+            return Task.FromResult(Read());
+        };
+        await using var open = HttpRig.Create(
+            configure: services => services.AddSingleton<IStatusStore>(store),
+            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
+        await open.PublishAsync(5);
+        open.ToServing();
+
+        var response = await open.GetAsync("/status");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(ReeveClusterStatusEndpoint.Unprotected, body.RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal(0, Volatile.Read(ref reads));
+    }
+
+    [Fact]
+    public async Task A_status_endpoint_under_a_fallback_policy_is_served()
+    {
+        await using var fallback = HttpRig.Create(
+            configure: services =>
+            {
+                services.AddSingleton<IStatusStore>(store);
+                services.AddAuthorization(o => o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build());
+            },
+            afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
+        await fallback.PublishAsync(5);
+        fallback.ToServing();
+
+        var response = await fallback.GetAsync("/status");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

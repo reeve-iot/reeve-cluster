@@ -20,6 +20,8 @@ internal sealed class AskRelayStatusSection(AskRelay relay) : IStatusSectionSour
                 _ => "not-subscribed",
             },
             ["reachable"] = relay.Reachable,
+            ["authenticated"] = relay.Authenticated,
+            ["inFlight"] = relay.InFlight,
         };
         return ValueTask.FromResult(new StatusSection { Name = Name, Values = values });
     }

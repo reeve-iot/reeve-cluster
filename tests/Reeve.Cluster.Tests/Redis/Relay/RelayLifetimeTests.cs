@@ -155,7 +155,7 @@ public sealed class RelayLifetimeTests
         var replacement = new MemberIdentity(Guid.NewGuid(), "1.0.0", MemberIdentity.CurrentProtocol, []);
         var newInbound = ReservingInbound.Echoing();
         await using var replaced = new AskRelay(
-            rig.Wire, newInbound, replacement, Options.Create(new ClusterOptions { ReplicaId = "b" }), RelayRig.Timings, clock, NullLogger<AskRelay>.Instance);
+            rig.Wire, newInbound, replacement, Options.Create(new ClusterOptions { ReplicaId = "b" }), RelayRig.Timings, clock, NullLogger<AskRelay>.Instance, AskRelayGuards.Default);
         replaced.Start();
         await replaced.Subscribed.WaitAsync(TimeSpan.FromSeconds(10));
 

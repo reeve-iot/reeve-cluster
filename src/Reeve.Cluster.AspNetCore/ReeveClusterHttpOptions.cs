@@ -13,7 +13,7 @@ public sealed class ReeveClusterHttpOptions
     /// <summary>
     /// The hook for the application's error envelope: writes the body of every error answer the package gives — the three
     /// <c>503</c> refusals of admission, <c>503 write_refused</c>, <c>202 write_unconfirmed</c>, the status endpoint's
-    /// <c>503 status_unavailable</c>, and the skip endpoint's <c>409</c>, <c>404</c>, <c>400</c> and <c>403 skip_endpoint_unprotected</c>,
+    /// <c>503 status_unavailable</c> and <c>403 status_endpoint_unprotected</c>, and the skip endpoint's <c>409</c>, <c>404</c>, <c>400</c> and <c>403 skip_endpoint_unprotected</c>,
     /// whose members besides the code are in <see cref="ClusterHttpError.Extensions"/>. The status, <c>Retry-After</c> and the
     /// <c>Reeve-</c> headers are already set when it runs; it sets the content type and writes the body. When it is not set the body
     /// is <c>application/problem+json</c> with an <c>errorCode</c> member. Hub invocations answer with the bare code in a
@@ -37,13 +37,13 @@ public sealed class ReeveClusterHttpOptions
 
 /// <summary>An error answer of the package, as the application's error envelope receives it (<see cref="ReeveClusterHttpOptions.WriteError"/>).</summary>
 /// <param name="StatusCode">
-/// The status already set on the response: <c>503</c> or <c>202</c>; <c>503</c> from the status endpoint; from the skip endpoint
+/// The status already set on the response: <c>503</c> or <c>202</c>; <c>503</c> or <c>403</c> from the status endpoint; from the skip endpoint
 /// (<see cref="Microsoft.AspNetCore.Builder.ReeveClusterSkipEndpoints"/>) <c>409</c>, <c>404</c>, <c>400</c> or <c>403</c>.
 /// </param>
 /// <param name="ErrorCode">
 /// The code: <c>replica_not_serving</c>, <c>replica_fenced</c>, <c>replica_behind</c> (admission: nothing ran), <c>write_refused</c> (a
 /// commit refused at fence step 2: no configuration write took effect, but the handler ran) or <c>write_unconfirmed</c>; from the status
-/// endpoint <c>status_unavailable</c>; from the skip endpoint <c>skip_covers_acknowledged</c>, <c>skip_not_found</c>, <c>skip_request_invalid</c>
+/// endpoint <c>status_unavailable</c> or <c>status_endpoint_unprotected</c>; from the skip endpoint <c>skip_covers_acknowledged</c>, <c>skip_not_found</c>, <c>skip_request_invalid</c>
 /// or <c>skip_endpoint_unprotected</c>.
 /// </param>
 /// <param name="Detail">A sentence for a person: what happened and what the client does next.</param>

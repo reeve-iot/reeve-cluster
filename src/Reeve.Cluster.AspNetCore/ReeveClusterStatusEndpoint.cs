@@ -17,6 +17,9 @@ public static class ReeveClusterStatusEndpoint
     /// <summary>The code of the answer when the aggregated read could not be made: the database did not answer within <c>ActionTimeBudget</c>, or failed.</summary>
     public const string Unavailable = "status_unavailable";
 
+    /// <summary>The code of a status request refused because the endpoint has neither authorization metadata nor a fallback policy.</summary>
+    public const string Unprotected = "status_endpoint_unprotected";
+
     private static readonly Func<HttpContext, Task> Handler = ReadAsync;
 
     /// <summary>
@@ -25,9 +28,11 @@ public static class ReeveClusterStatusEndpoint
     /// endpoint it is refused (<c>replica_not_serving</c>) until the replica has loaded its first generation, and behind an ingress that
     /// routes only to ready replicas a fully fenced fleet reaches it by port-forward only (as the skip endpoint).
     /// <para>
-    /// <b>Protect it.</b> The endpoint adds no authorization, and the body names operators (who opened a skip or moved a floor), skip
-    /// reasons, application unit keys and exact versions: call <c>RequireAuthorization(...)</c> on the returned builder, as for
-    /// <c>MapReeveClusterSkips</c>, and keep the sign-in endpoint exempt so an operator can still reach it on a fenced fleet.
+    /// <b>Protect it.</b> The endpoint adds no authorization of its own, and the body names operators (who opened a skip or moved a
+    /// floor), skip reasons, application unit keys and exact versions: call <c>RequireAuthorization(...)</c> on the returned builder, as for
+    /// <c>MapReeveClusterSkips</c>, and keep the sign-in endpoint exempt so an operator can still reach it on a fenced fleet. A request
+    /// to an endpoint with neither authorization metadata (<c>RequireAuthorization</c> or <c>AllowAnonymous</c>) nor a fallback policy
+    /// answers <c>403 status_endpoint_unprotected</c> and reads nothing; <c>AllowAnonymous()</c> is the explicit choice to serve it open.
     /// </para>
     /// <list type="bullet">
     /// <item><c>200</c> with <c>{ "readAt", "members": [ { "replicaId", "epoch", "state", "leaseExpiresAt", "leaseValid", "appliedSeq",
@@ -38,6 +43,7 @@ public static class ReeveClusterStatusEndpoint
     /// is valid and for <c>LeaseTtl</c> after it ended, each with the age it has on the database's clock; <c>fences</c> is its recorded
     /// fence history, newest first. The enumerated strings (a member's <c>state</c>, a fence's <c>trigger</c>, the <c>subscriptions</c> of the
     /// <c>ask</c> section) may gain values in a minor release: a consumer treats a value it does not know as unknown.</item>
+    /// <item><c>403 status_endpoint_unprotected</c> when the endpoint carries no authorization metadata and no fallback policy is set.</item>
     /// <item><c>503 status_unavailable</c> when the read did not complete within <c>ActionTimeBudget</c> or failed, written through the
     /// package's error envelope (<see cref="ReeveClusterHttpOptions.WriteError"/>); the log carries the cause.</item>
     /// </list>
@@ -55,6 +61,17 @@ public static class ReeveClusterStatusEndpoint
     private static async Task ReadAsync(HttpContext context)
     {
         var services = context.RequestServices;
+        if (EndpointProtection.IsUnprotected(context))
+        {
+            var route = context.GetEndpoint()?.DisplayName ?? context.Request.Path.Value;
+            services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ReeveClusterStatusEndpoint).FullName!)
+                .LogWarning("The status endpoint {Route} has no authorization metadata or fallback policy; add RequireAuthorization or AllowAnonymous to it.", route);
+            await services.GetRequiredService<ErrorEnvelope>().WriteReplaceAsync(context, new ClusterHttpError(
+                StatusCodes.Status403Forbidden, Unprotected,
+                "Add RequireAuthorization or AllowAnonymous to the status endpoint.")).ConfigureAwait(false);
+            return;
+        }
+
         ClusterStatusRead read;
         try
         {

@@ -1,1 +1,2 @@
 #nullable enable
+Reeve.Cluster.ClusterConfigurationReason.RedisOptionsInvalid = 17 -> Reeve.Cluster.ClusterConfigurationReason
