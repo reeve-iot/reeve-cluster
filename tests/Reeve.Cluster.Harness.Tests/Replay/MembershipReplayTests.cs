@@ -12,7 +12,6 @@ using Reeve.Cluster.Harness.Stimuli;
 using Reeve.Cluster.Harness.Timing;
 using Npgsql;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Harness.Replay.Membership;
 

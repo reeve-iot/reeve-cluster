@@ -10,7 +10,6 @@ using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
 using Reeve.Cluster.Owned;
 using StackExchange.Redis;
-using Xunit.Abstractions;
 using OwnedWriter = Harness.Owned.OwnedWriter;
 
 namespace Harness.Replay.Ownership;

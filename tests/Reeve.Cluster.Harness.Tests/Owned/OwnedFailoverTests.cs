@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Owned;
-using Xunit.Abstractions;
 
 namespace Harness.Owned;
 

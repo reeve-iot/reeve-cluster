@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Int.Fixtures;
 
 /// <summary>
@@ -7,7 +9,8 @@ namespace Int.Fixtures;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class NightlyFactAttribute : FactAttribute
 {
-    public NightlyFactAttribute()
+    public NightlyFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("REEVE_NIGHTLY") != "true")
         {

@@ -6,7 +6,6 @@ using Reeve.Cluster.Core;
 using Reeve.Cluster.Harness.Containers;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Int.Membership;
 
@@ -60,9 +59,9 @@ public sealed class FenceLifecycleTests : IClassFixture<PostgresFixture>, IAsync
         this.output = output;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var host in hosts)
         {

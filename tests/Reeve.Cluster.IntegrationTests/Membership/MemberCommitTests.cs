@@ -3,7 +3,6 @@ using Npgsql;
 using Reeve.Cluster.Harness.Containers;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Int.Membership;
 
@@ -23,10 +22,10 @@ public sealed class MemberCommitTests : IClassFixture<PostgresFixture>, IAsyncLi
         this.output = output;
     }
 
-    public async Task InitializeAsync() =>
+    public async ValueTask InitializeAsync() =>
         db = await MemberDatabase.CreateAsync(postgres, c => new NpgsqlConnectionStringBuilder(c) { CommandTimeout = 1 }.ConnectionString);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SetStandbyAsync(string.Empty);
         await db.DisposeAsync();

@@ -14,9 +14,9 @@ public sealed class CapabilityStoreTests : IClassFixture<PostgresFixture>, IAsyn
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private async Task<long> JoinAsync(params string[] capabilities)
     {

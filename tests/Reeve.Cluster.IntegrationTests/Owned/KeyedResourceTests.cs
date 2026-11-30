@@ -36,7 +36,7 @@ public sealed class KeyedResourceTests : IClassFixture<PostgresFixture>, IAsyncL
 
     private long Epoch => host.Services.GetRequiredService<LocalPhaseGate>().Epoch!.Value;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -63,7 +63,7 @@ public sealed class KeyedResourceTests : IClassFixture<PostgresFixture>, IAsyncL
         await AwaitServingAsync(host.Services.GetRequiredService<LocalPhaseGate>(), startupBound);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await host.StopAsync(bound.Token);
@@ -394,14 +394,14 @@ public sealed class KeyedResourceDrainTests : IClassFixture<PostgresFixture>, IA
 
     public KeyedResourceDrainTests(PostgresFixture postgres) => this.postgres = postgres;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         host1 = await StartAsync("r1", unit1);
         host2 = await StartAsync("r2", unit2);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         if (!host1Stopped)

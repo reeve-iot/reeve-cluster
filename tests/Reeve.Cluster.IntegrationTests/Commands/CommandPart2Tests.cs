@@ -16,9 +16,9 @@ public sealed class CommandPart2Tests : IClassFixture<PostgresFixture>, IAsyncLi
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => rig = await CommandsRig.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => rig = await CommandsRig.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await rig.DisposeAsync();
+    public async ValueTask DisposeAsync() => await rig.DisposeAsync();
 
     private async Task BackdateAsync(long id, string created = "11 minutes", string? completed = null)
     {

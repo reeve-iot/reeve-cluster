@@ -15,9 +15,9 @@ public sealed class FencedCommitTests : IClassFixture<PostgresFixture>, IAsyncLi
         this.postgres = postgres;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => SyncStandby.SetAsync(postgres, string.Empty);
+    public ValueTask DisposeAsync() => new ValueTask(SyncStandby.SetAsync(postgres, string.Empty));
 
     [Fact]
     public async Task I33_a_commit_the_Npgsql_helper_cancelled_in_its_wait_for_the_standby_reports_an_unknown_outcome_although_it_landed()

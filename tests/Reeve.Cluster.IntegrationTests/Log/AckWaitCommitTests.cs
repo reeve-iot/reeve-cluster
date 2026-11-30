@@ -18,9 +18,9 @@ public sealed class AckWaitCommitTests : IClassFixture<PostgresFixture>, IAsyncL
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => rig = await AckRig.CreateAsync(postgres, AckTimeout, time: time);
+    public async ValueTask InitializeAsync() => rig = await AckRig.CreateAsync(postgres, AckTimeout, time: time);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SetStandbyAsync(string.Empty);
         await rig.DisposeAsync();

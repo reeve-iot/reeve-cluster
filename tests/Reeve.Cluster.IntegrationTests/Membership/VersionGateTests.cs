@@ -22,9 +22,9 @@ public sealed class VersionGateTests : IClassFixture<PostgresFixture>, IAsyncLif
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private Task AddMemberAsync(string id, string state = "active", int protocol = MemberIdentity.CurrentProtocol, string version = "1.0.0", int leaseSeconds = 600) =>
         db.ExecuteAsync(string.Create(CultureInfo.InvariantCulture, $"""

@@ -85,7 +85,7 @@ public sealed class OptionsValidatorMessageTests
     {
         Assert.Equal(
             Enum.GetValues<OptionsViolation>().Order(),
-            Scenarios().Select(row => Enum.Parse<OptionsViolation>((string)row[1])).Distinct().Order());
+            Scenarios().Select(row => Enum.Parse<OptionsViolation>(row.Data.Item2)).Distinct().Order());
     }
 
     [Fact]

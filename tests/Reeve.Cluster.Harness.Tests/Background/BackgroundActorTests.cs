@@ -7,7 +7,6 @@ using Reeve.Cluster.Harness.Faults;
 using Reeve.Cluster.Harness.Replicas;
 using Reeve.Cluster.Harness.Stack;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Harness.Background;
 

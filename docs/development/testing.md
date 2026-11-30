@@ -31,7 +31,7 @@ The integration lane does not run for each pull request.
 
 The integration and harness suites start PostgreSQL 18 (a primary and, for failover tests, a standby), Redis,
 Toxiproxy, nginx and up to five replicas as child .NET processes. With the test host that is about 4 GB. Both test
-projects cap xUnit at 2 parallel threads in `xunit.runner.json`. Raise that only if you have the memory.
+projects cap xUnit v3 at 2 parallel threads in `xunit.runner.json`. Raise that only if you have the memory.
 
 Run a narrow filter, one container suite at a time:
 

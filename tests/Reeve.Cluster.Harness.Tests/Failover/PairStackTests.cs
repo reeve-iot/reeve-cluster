@@ -1,6 +1,5 @@
 using Npgsql;
 using Reeve.Cluster.Harness.Stack;
-using Xunit.Abstractions;
 
 namespace Harness.Failover;
 

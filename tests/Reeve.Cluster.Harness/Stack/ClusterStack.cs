@@ -64,7 +64,7 @@ internal sealed class ClusterStack : IAsyncLifetime
 
     public string ObserverRedisConnectionString { get; private set; } = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         network = new NetworkBuilder().Build();
         await network.CreateAsync().ConfigureAwait(false);
@@ -119,7 +119,7 @@ internal sealed class ClusterStack : IAsyncLifetime
         ObserverRedisConnectionString = $"{observerRedis.Host}:{observerRedis.Port}";
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         admin?.Dispose();
         foreach (var container in new IAsyncDisposable?[] { toxiproxy, redis, postgres, pair })

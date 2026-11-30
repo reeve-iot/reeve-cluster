@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Reeve.Cluster.Harness.Stack;
 using Reeve.Cluster.Owned;
-using Xunit.Abstractions;
 using OwnedWriter = Harness.Owned.OwnedWriter;
 
 namespace Harness.Replay.Ownership;

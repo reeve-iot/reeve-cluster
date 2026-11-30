@@ -25,9 +25,9 @@ public sealed class AckLifecycleTests : IClassFixture<PostgresFixture>, IAsyncLi
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var host in hosts)
         {

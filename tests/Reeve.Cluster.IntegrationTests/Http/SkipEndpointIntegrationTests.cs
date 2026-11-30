@@ -25,9 +25,9 @@ public sealed class SkipEndpointIntegrationTests : IClassFixture<PostgresFixture
         this.postgres = postgres;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var item in Enumerable.Reverse(owned))
         {

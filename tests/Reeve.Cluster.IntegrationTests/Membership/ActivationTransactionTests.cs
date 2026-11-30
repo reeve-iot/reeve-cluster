@@ -22,7 +22,7 @@ public sealed class ActivationTransactionTests : IClassFixture<PostgresFixture>,
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await MemberDatabase.CreateAsync(postgres);
         var identity = new MemberIdentity(Guid.NewGuid(), "1.5.0", MemberIdentity.CurrentProtocol, []);
@@ -30,7 +30,7 @@ public sealed class ActivationTransactionTests : IClassFixture<PostgresFixture>,
         epoch = answer!.Value.Epoch;
     }
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private ActivationRequest Request(string version = "1.5.0", int protocol = MemberIdentity.CurrentProtocol) => new("r1", epoch, version, protocol);
 

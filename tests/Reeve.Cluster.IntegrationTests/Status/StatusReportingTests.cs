@@ -8,7 +8,6 @@ using Reeve.Cluster.Harness.Containers;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
 using Reeve.Cluster.Status;
-using Xunit.Abstractions;
 
 namespace Int.Status;
 
@@ -27,9 +26,9 @@ public sealed class StatusReportingTests : IClassFixture<PostgresFixture>, IAsyn
         this.output = output;
     }
 
-    public async Task InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await MemberDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var host in hosts)
         {

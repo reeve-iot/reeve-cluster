@@ -27,7 +27,7 @@ public sealed class FenceRedisTests : IClassFixture<RedisFixture>, IAsyncLifetim
 
     private IDatabase Db => direct.GetDatabase();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         direct = await redis.ConnectAsync();
         proxy = new MultiHoldProxy(redis.ConnectionString);
@@ -38,7 +38,7 @@ public sealed class FenceRedisTests : IClassFixture<RedisFixture>, IAsyncLifetim
         proxied = await ConnectionMultiplexer.ConnectAsync(options);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await proxy.DisposeAsync();
         await proxied.DisposeAsync();

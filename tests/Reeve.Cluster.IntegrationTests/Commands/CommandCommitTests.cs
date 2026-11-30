@@ -17,13 +17,13 @@ public sealed class CommandCommitTests : IClassFixture<PostgresFixture>, IAsyncL
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         rig = await CommandsRig.CreateAsync(postgres);
         database = new NpgsqlConnectionStringBuilder(rig.Db.ConnectionString).Database!;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await SyncStandby.SetAsync(postgres, string.Empty);
         await rig.DisposeAsync();

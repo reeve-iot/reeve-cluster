@@ -37,9 +37,9 @@ public sealed class RedisNudgeHostTests : IClassFixture<PostgresFixture>, IClass
 
     private UnitRuntime Runtime => host!.Services.GetRequiredService<UnitRuntime>();
 
-    public async Task InitializeAsync() => db = await OwnedDatabase.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => db = await OwnedDatabase.CreateAsync(postgres);
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (host is not null)
         {

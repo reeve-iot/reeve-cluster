@@ -8,7 +8,7 @@ public sealed class StackFixture : IAsyncLifetime
 
     internal ClusterStack Stack => stack;
 
-    public Task InitializeAsync() => stack.InitializeAsync();
+    public ValueTask InitializeAsync() => stack.InitializeAsync();
 
-    public Task DisposeAsync() => stack.DisposeAsync();
+    public ValueTask DisposeAsync() => stack.DisposeAsync();
 }

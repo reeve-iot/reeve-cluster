@@ -23,7 +23,7 @@ public sealed class UnitFenceDrainTests : IClassFixture<PostgresFixture>, IAsync
 
     private LocalPhaseGate Gate => host.Services.GetRequiredService<LocalPhaseGate>();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await OwnedDatabase.CreateAsync(postgres);
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -45,7 +45,7 @@ public sealed class UnitFenceDrainTests : IClassFixture<PostgresFixture>, IAsync
         await AwaitAsync(g => g.Phase == ReplicaPhase.Serving);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         unit.ReleaseAll();
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));

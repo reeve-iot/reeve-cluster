@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Reeve.Cluster.Harness.Containers;
 using Reeve.Cluster.Migrations;
-using Xunit.Abstractions;
 
 namespace Int.Migrations;
 
@@ -22,9 +21,9 @@ public sealed class MigrationCommitTests : IClassFixture<PostgresFixture>, IAsyn
         this.output = output;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => SetStandbyAsync(string.Empty);
+    public ValueTask DisposeAsync() => new ValueTask(SetStandbyAsync(string.Empty));
 
     private async Task<string> DatabaseAsync()
     {

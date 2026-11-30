@@ -19,7 +19,7 @@ public sealed class FloorRaceTests : IClassFixture<PostgresFixture>, IAsyncLifet
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         db = await MemberDatabase.CreateAsync(postgres);
 
@@ -29,7 +29,7 @@ public sealed class FloorRaceTests : IClassFixture<PostgresFixture>, IAsyncLifet
             """);
     }
 
-    public async Task DisposeAsync() => await db.DisposeAsync();
+    public async ValueTask DisposeAsync() => await db.DisposeAsync();
 
     private async Task<ActivationRequest> JoinOldAsync(string version = "1.0.0", int protocol = 1)
     {

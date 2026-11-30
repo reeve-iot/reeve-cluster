@@ -17,9 +17,9 @@ public sealed class CommandStoreTests : IClassFixture<PostgresFixture>, IAsyncLi
         this.postgres = postgres;
     }
 
-    public async Task InitializeAsync() => rig = await CommandsRig.CreateAsync(postgres);
+    public async ValueTask InitializeAsync() => rig = await CommandsRig.CreateAsync(postgres);
 
-    public async Task DisposeAsync() => await rig.DisposeAsync();
+    public async ValueTask DisposeAsync() => await rig.DisposeAsync();
 
     [Fact]
     public async Task The_insert_writes_a_pending_command_with_no_token_and_a_second_insert_of_the_key_writes_nothing()

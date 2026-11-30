@@ -9,7 +9,6 @@ using Reeve.Cluster.Harness.Replicas;
 using Reeve.Cluster.Harness.Stack;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Membership;
-using Xunit.Abstractions;
 
 namespace Harness.Slice;
 

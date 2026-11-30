@@ -17,7 +17,7 @@ public sealed class AutoTransactionTests : IClassFixture<PostgresFixture>
 
     public static TheoryData<ClusterScopeKind?> NotAClientRequest => new()
     {
-        null,
+        (ClusterScopeKind?)null,
         ClusterScopeKind.Background,
         ClusterScopeKind.UnitOfWork,
         ClusterScopeKind.ExemptRequest,

@@ -3,7 +3,6 @@ using Harness.Failover;
 using Harness.Slice;
 using Reeve.Cluster.Harness.Observation;
 using Reeve.Cluster.Harness.Replicas;
-using Xunit.Abstractions;
 
 namespace Harness.Replay.Membership;
 

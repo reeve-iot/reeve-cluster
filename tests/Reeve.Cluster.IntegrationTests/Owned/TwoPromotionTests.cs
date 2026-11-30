@@ -9,9 +9,9 @@ public sealed class TwoPromotionTests : IAsyncLifetime
 {
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder(PostgresFixture.Image).Build();
 
-    public Task InitializeAsync() => container.StartAsync();
+    public ValueTask InitializeAsync() => new ValueTask(container.StartAsync());
 
-    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+    public ValueTask DisposeAsync() => container.DisposeAsync();
 
     private string ConnectionString => new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Pooling = false }.ConnectionString;
 

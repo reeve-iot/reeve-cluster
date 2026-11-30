@@ -26,9 +26,9 @@ public sealed class FenceRedisTokensTests : IClassFixture<RedisFixture>, IClassF
 
     private IDatabase Db => direct.GetDatabase();
 
-    public async Task InitializeAsync() => direct = await redis.ConnectAsync();
+    public async ValueTask InitializeAsync() => direct = await redis.ConnectAsync();
 
-    public async Task DisposeAsync() => await direct.DisposeAsync();
+    public async ValueTask DisposeAsync() => await direct.DisposeAsync();
 
     [Fact]
     public async Task A_fenced_Redis_write_delayed_across_a_freeing_a_recreation_and_a_new_ownership_is_refused()

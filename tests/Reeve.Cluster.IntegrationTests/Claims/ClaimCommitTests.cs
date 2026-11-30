@@ -18,9 +18,9 @@ public sealed class ClaimCommitTests : IClassFixture<PostgresFixture>, IAsyncLif
         this.postgres = postgres;
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => SyncStandby.SetAsync(postgres, string.Empty);
+    public ValueTask DisposeAsync() => new ValueTask(SyncStandby.SetAsync(postgres, string.Empty));
 
     private async Task<string> StallAsync(ClaimsRig rig)
     {

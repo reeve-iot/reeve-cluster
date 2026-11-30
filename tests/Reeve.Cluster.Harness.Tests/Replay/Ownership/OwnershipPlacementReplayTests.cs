@@ -7,7 +7,6 @@ using Reeve.Cluster.Harness.Replicas;
 using Reeve.Cluster.Harness.Stack;
 using Reeve.Cluster.Membership;
 using Reeve.Cluster.Owned;
-using Xunit.Abstractions;
 using OwnedWriter = Harness.Owned.OwnedWriter;
 
 namespace Harness.Replay.Ownership;
