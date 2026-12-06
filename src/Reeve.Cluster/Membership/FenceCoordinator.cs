@@ -87,13 +87,13 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
 
         if (ExecutionContext.IsFlowSuppressed())
         {
-            Volatile.Write(ref running, Task.Run(() => RunAsync(fence)));
+            Volatile.Write(ref running, Task.Run(() => RunAsync(fence), CancellationToken.None));
             return;
         }
 
         using (ExecutionContext.SuppressFlow())
         {
-            Volatile.Write(ref running, Task.Run(() => RunAsync(fence)));
+            Volatile.Write(ref running, Task.Run(() => RunAsync(fence), CancellationToken.None));
         }
     }
 
@@ -128,15 +128,15 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
     {
         var context = new FenceContext(fence.Request);
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep1).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep1, CancellationToken.None).ConfigureAwait(false);
         await RunAwaitedAsync(FenceStep.CloseTraffic, context).ConfigureAwait(false);
         EmitStep(fence, 1);
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep2).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep2, CancellationToken.None).ConfigureAwait(false);
         await RunAwaitedAsync(FenceStep.RefuseCommits, context).ConfigureAwait(false);
         EmitStep(fence, 2);
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep3).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep3, CancellationToken.None).ConfigureAwait(false);
         var released = false;
         if (!fence.SkipLeaseRelease)
         {
@@ -145,17 +145,17 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
 
         EmitStep(fence, 3, ("skip3", fence.SkipLeaseRelease), ("released", released));
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep4).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep4, CancellationToken.None).ConfigureAwait(false);
         await RunBoundedAsync(FenceStep.AbortConnections, context, []).ConfigureAwait(false);
         EmitStep(fence, 4);
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep5).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep5, CancellationToken.None).ConfigureAwait(false);
         var answered = false;
         var inTime = await RunBoundedAsync(FenceStep.StopUnits, context, [async ct => answered = await RecordAsync(fence, ct).ConfigureAwait(false)]).ConfigureAwait(false);
         var recorded = inTime[^1] && answered;
         EmitStep(fence, 5, ("recorded", recorded));
 
-        await ReachAsync(MembershipFaultPoints.FenceBeforeStep6).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.FenceBeforeStep6, CancellationToken.None).ConfigureAwait(false);
         await RunAwaitedAsync(FenceStep.StopApplier, context).ConfigureAwait(false);
         await DisposePassConnectionAsync().ConfigureAwait(false);
     }
@@ -308,7 +308,7 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
         }
     }
 
-    private async ValueTask ReachAsync(FaultPoint point, CancellationToken cancellationToken = default)
+    private async ValueTask ReachAsync(FaultPoint point, CancellationToken cancellationToken)
     {
         try
         {
