@@ -87,6 +87,7 @@ internal sealed class RenewalLoop : IAsyncDisposable
         }
 
         await Task.WhenAll(running).ConfigureAwait(false);
+        stopping.Dispose();
     }
 
     private void Tick()
