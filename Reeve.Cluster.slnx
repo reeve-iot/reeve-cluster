@@ -5,6 +5,7 @@
     <Project Path="src/Reeve.Cluster.Redis/Reeve.Cluster.Redis.csproj" />
     <Project Path="src/Reeve.Cluster.EntityFrameworkCore/Reeve.Cluster.EntityFrameworkCore.csproj" />
     <Project Path="src/Reeve.Cluster.AspNetCore/Reeve.Cluster.AspNetCore.csproj" />
+    <Project Path="src/Reeve.Cluster.Analyzers/Reeve.Cluster.Analyzers.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Reeve.Cluster.Sample/Reeve.Cluster.Sample.csproj" />
@@ -12,6 +13,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Reeve.Cluster.Tests/Reeve.Cluster.Tests.csproj" />
     <Project Path="tests/Reeve.Cluster.ArchitectureTests/Reeve.Cluster.ArchitectureTests.csproj" />
+    <Project Path="tests/Reeve.Cluster.Analyzers.Tests/Reeve.Cluster.Analyzers.Tests.csproj" />
     <Project Path="tests/Reeve.Cluster.IntegrationTests/Reeve.Cluster.IntegrationTests.csproj" />
     <Project Path="tests/Reeve.Cluster.Harness/Reeve.Cluster.Harness.csproj" />
     <Project Path="tests/Reeve.Cluster.Harness.Tests/Reeve.Cluster.Harness.Tests.csproj" />

@@ -14,10 +14,11 @@ dotnet build Reeve.Cluster.slnx -c Release
 
 ```bash
 dotnet test tests/Reeve.Cluster.Tests -c Release --no-build              # unit tests
-dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build  # rules on the library's own source
+dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build  # rules on the compiled assemblies
+dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build     # the build's source and SQL rules
 ```
 
-These two projects need nothing else and are what every pull request runs. The integration and multi-replica
+These three projects need nothing else and are what every pull request runs. The integration and multi-replica
 harness tests start PostgreSQL, Redis, Toxiproxy and nginx in containers, so they need Docker and about 4 GB of
 memory. Run a narrow `--filter` locally; the `Integration` workflow runs the whole suite nightly and before every
 release. The [testing guide](docs/development/testing.md) describes the lanes, the harness and the environment
@@ -32,7 +33,7 @@ Details are in [Building and releasing](docs/development/building-and-releasing.
 
 ## Pull requests
 
-Open pull requests against `main`. The `CI` workflow builds the solution, runs the unit and architecture tests and
+Open pull requests against `main`. The `CI` workflow builds the solution, runs the unit, architecture and analyzer tests and
 runs the Go tests of the linearizability checker. Add a CHANGELOG entry for a change users will notice.
 
 ## Releasing

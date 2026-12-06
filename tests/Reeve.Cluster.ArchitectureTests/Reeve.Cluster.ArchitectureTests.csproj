@@ -24,6 +24,9 @@
     <ProjectReference Include="../../src/Reeve.Cluster.EntityFrameworkCore/Reeve.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/Reeve.Cluster.AspNetCore/Reeve.Cluster.AspNetCore.csproj" />
     <ProjectReference Include="../Reeve.Cluster.Harness/Reeve.Cluster.Harness.csproj" />
+    <ProjectReference Include="../Reeve.Cluster.Tests/Reeve.Cluster.Tests.csproj" />
+    <ProjectReference Include="../Reeve.Cluster.Harness.Tests/Reeve.Cluster.Harness.Tests.csproj" />
+    <ProjectReference Include="../Reeve.Cluster.IntegrationTests/Reeve.Cluster.IntegrationTests.csproj" />
   </ItemGroup>
 
   <ItemGroup>

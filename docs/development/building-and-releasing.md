@@ -13,10 +13,11 @@
 ```bash
 dotnet build Reeve.Cluster.slnx -c Release
 dotnet test tests/Reeve.Cluster.Tests -c Release --no-build              # unit tests
-dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build  # rules on the library's own source
+dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build  # rules on the compiled assemblies
+dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build     # the build's source and SQL rules
 ```
 
-Every pull request runs these two test projects and `go test` of the linearizability checker (the `CI` workflow).
+Every pull request runs these three test projects and `go test` of the linearizability checker (the `CI` workflow).
 [Testing](testing.md) describes the other lanes.
 
 Every project targets `net11.0`, set once in `Directory.Build.props`, and builds against EF Core 11 and Npgsql 11.
@@ -24,8 +25,8 @@ Every project targets `net11.0`, set once in `Directory.Build.props`, and builds
 
 ## The packages
 
-Every project under `src/` is a shipped package. The tests, the sample and the harness live outside `src/` and are not
-packable.
+Every project under `src/` except `Reeve.Cluster.Analyzers` is a shipped package. The tests, the sample and the harness
+live outside `src/` and are not packable.
 
 | Package | Contents |
 |---|---|
@@ -35,8 +36,8 @@ packable.
 | `Reeve.Cluster.EntityFrameworkCore` | The capture interceptor and the fenced-write helper |
 | `Reeve.Cluster.AspNetCore` | The readiness check, fence middleware, acknowledgement filter, read index and the skip and status endpoints |
 
-`src/Directory.Build.props` marks each as `ReeveShippedPackage`, which turns on XML documentation, exact sibling pins
-and the public API analyzer. Every public member needs a `///` comment (a missing one is warning CS1591). Each package
+`src/Directory.Build.props` marks each as `ReeveShippedPackage`, which turns on XML documentation, exact sibling pins,
+the public API analyzer and the repository's own analyzers. Every public member needs a `///` comment (a missing one is warning CS1591). Each package
 carries `lib/net11.0`, the repository `README.md`, a symbol package (`.snupkg`) and SourceLink information.
 `ContinuousIntegrationBuild` is on when `CI` is `true`, as it is on GitHub Actions.
 
@@ -54,6 +55,28 @@ Analyzer rules are warnings, and the build is expected to stay at zero warnings.
 
 CA2007 cannot see an `await using` declaration, which has no place for `ConfigureAwait(false)`. A file that needs one
 suppresses CA2007 with a file-level `#pragma`.
+
+### The repository's own analyzers
+
+`src/Reeve.Cluster.Analyzers` (netstandard2.0, not packed) holds the rules about the library's own source and SQL.
+`Directory.Build.targets` adds it to every shipped package as an analyzer-only project reference with
+`PrivateAssets="all"`, so no package depends on it. Its diagnostics are errors and fail the build. SQL rules read every
+string literal, including raw, verbatim, UTF-8 and interpolated ones, after removing `--` comments; where a rule
+allows a place, the place is a type or member from the semantic model, not a file. Generated code is analysed too.
+
+| Id | Rule | Allowed in |
+|---|---|---|
+| RC0001 | SQL that `SET`s `protocol_floor` or `version_floor` | `Reeve.Cluster.Floors.FloorStore` |
+| RC0002 | SQL that names the `owned_token` sequence; tokens are drawn through `reeve_cluster.draw_token()` | The `draw_token` and `CREATE SEQUENCE` definitions in namespace `Reeve.Cluster.Migrations`, and the `"owned_token"` name passed to EF Core's `HasSequence`, `CreateSequence` and `DropSequence` |
+| RC0003 | SQL that selects `FROM` or `JOIN` `fence_history` | `FenceStore.RecordSql` and `StatusStore.FencesSql` |
+| RC0004 | SQL that selects `FROM` or `JOIN` `member_status` | `Reeve.Cluster.Status.StatusStore` |
+| RC0005 | `CONCURRENTLY` and `Npgsql:CreatedConcurrently`, session-scoped advisory locks (`pg_advisory_lock`, `pg_try_advisory_lock`, their `_shared` forms and `pg_advisory_unlock*`), and the Redis commands `EVAL` and `EVALSHA` | Nowhere |
+| RC0006 | Redis scripts (`LuaScript`, `LoadedLuaScript`, `ScriptEvaluate*` of StackExchange.Redis) and Npgsql's `IsCreatedConcurrently` | Nowhere |
+| RC0007 | A symbol of EF Core (an assembly `Microsoft.EntityFrameworkCore*` or `Npgsql.EntityFrameworkCore*`, or namespace `Microsoft.EntityFrameworkCore`) | Namespace `Reeve.Cluster.Migrations`; the rule applies only to a project that sets `ReeveEntityFrameworkOnlyInMigrations`, which `Reeve.Cluster` does |
+
+The analyzer is built against `Microsoft.CodeAnalysis.CSharp` 4.14, which every .NET 11 SDK compiler can load. A newer
+version than the SDK's compiler would not load; the shipped packages turn CS8032, CS8033 and CS9057 into errors, so an
+analyzer that does not load fails the build instead of passing it silently.
 
 ## Public API baselines
 

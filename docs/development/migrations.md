@@ -2,8 +2,8 @@
 
 The schema `reeve_cluster` is created by EF Core migrations of `ClusterMigrationsDbContext`, in
 `src/Reeve.Cluster/Migrations/`. The context is internal, is never registered in dependency injection and is never
-queried. The library reads and writes the schema with raw Npgsql, and EF Core is used only in that folder (an
-architecture test enforces it), so nothing a host registers can change the schema.
+queried. The library reads and writes the schema with raw Npgsql, and EF Core is used only in namespace
+`Reeve.Cluster.Migrations` (analyzer rule RC0007 enforces it), so nothing a host registers can change the schema.
 
 Operators run the migrations as described in [Upgrading](../operations/upgrading.md). This page is for changing them.
 
@@ -51,8 +51,9 @@ Then:
   `Reeve.Cluster.Migrations`. EF Core finds non-public migrations.
 - Check the generated SQL for what EF Core does not express. Functions, triggers, comments and seed rows go in
   `migrationBuilder.Sql`. A sequence is created `CACHE 1`, so a value is never lost to a session's cache across a
-  restart. No index is built `CONCURRENTLY` (`Arch.SourceRules` bans `IsCreatedConcurrently`, and each migration is
-  one transaction). A sequence the library draws from may be drawn only where `Arch.TokenDrawRules` allow.
+  restart. No index is built `CONCURRENTLY` (analyzer rules RC0005 and RC0006 ban it and `IsCreatedConcurrently`, and each
+  migration is one transaction). The `owned_token` sequence is drawn only through `reeve_cluster.draw_token()`
+  (rule RC0002).
 - `Unit.Migrations.ClusterMigrationsModelTests` fails when the model has a change no migration covers.
 
 ## Rules
