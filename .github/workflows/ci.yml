@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,16 +17,38 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
+      - if: ${{ env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: ${{ env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
+        run: dotnet tool restore
+      - if: ${{ env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
+        run: >
+          dotnet sonarscanner begin
+          /k:"reeve-iot_reeve-cluster"
+          /o:"reeve-iot"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.token="$SONAR_TOKEN"
+          /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
+          /d:sonar.coverage.exclusions="tests/**"
+          /d:sonar.exclusions="**/Migrations/20*.cs,**/Migrations/*ModelSnapshot.cs"
       - run: dotnet build Reeve.Cluster.slnx -c Release
-      - run: dotnet test tests/Reeve.Cluster.Tests -c Release --no-build
-      - run: dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build
+      - run: dotnet test tests/Reeve.Cluster.Tests -c Release --no-build --collect "XPlat Code Coverage;Format=opencover"
+      - run: dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build --collect "XPlat Code Coverage;Format=opencover"
+      - if: ${{ success() && env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
   linearizability-checker:
     runs-on: ubuntu-latest
