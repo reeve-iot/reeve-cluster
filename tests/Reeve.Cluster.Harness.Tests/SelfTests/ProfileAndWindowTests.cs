@@ -65,7 +65,7 @@ public sealed class ProfileAndWindowTests
 
         var failure = Assert.Throws<WindowViolationException>(() => window.AssertContains(TimeSpan.FromSeconds(4.5)));
 
-        Assert.IsAssignableFrom<XunitException>(failure);
+        Assert.IsType<XunitException>(failure, exactMatch: false);
         Assert.Contains("fence start", failure.Message, StringComparison.Ordinal);
         Assert.Contains("4.5", failure.Message, StringComparison.Ordinal);
         Assert.Contains("6", failure.Message, StringComparison.Ordinal);

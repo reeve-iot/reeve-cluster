@@ -67,7 +67,7 @@ public sealed class DrainIntegrationTests : IClassFixture<PostgresFixture>, IAsy
         using (var late = await host.Client.GetAsync("/plain").WaitAsync(Wait))
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, late.StatusCode);
-            Assert.Equal("replica_not_serving", JsonDocument.Parse(await late.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+            Assert.Equal("replica_not_serving", JsonElement.Parse(await late.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
         }
 
         await WaitForAsync(() => points.Reached.Contains(MembershipFaultPoints.DrainBeforeStep4.Name));

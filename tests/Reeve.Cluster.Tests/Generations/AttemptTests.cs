@@ -132,7 +132,7 @@ public sealed class AttemptTests
         var outcome = await pass.RunAttemptAsync("a", _ => Task.FromCanceled<ReconcileResult>(new CancellationToken(true)), Stores.Never);
 
         Assert.Equal(AttemptOutcomeKind.Failed, outcome.Kind);
-        Assert.IsAssignableFrom<OperationCanceledException>(outcome.Error);
+        Assert.IsType<OperationCanceledException>(outcome.Error, exactMatch: false);
     }
 
     [Fact]

@@ -266,7 +266,7 @@ public sealed class VersionGateTests : IClassFixture<PostgresFixture>, IAsyncLif
         {
             var error = await Assert.ThrowsAnyAsync<Exception>(() => gate.RequireProtocolAsync(2).WaitAsync(Wait));
 
-            Assert.Equal("25P04", Assert.IsAssignableFrom<PostgresException>(error).SqlState);
+            Assert.Equal("25P04", Assert.IsType<PostgresException>(error, exactMatch: false).SqlState);
         }
 
         Assert.Equal(0, (await db.Floors().ReadAsync(CancellationToken.None)).ProtocolFloor);
@@ -295,7 +295,7 @@ public sealed class VersionGateTests : IClassFixture<PostgresFixture>, IAsyncLif
 
         var error = await Assert.ThrowsAnyAsync<Exception>(() => raise.WaitAsync(Wait));
         started.Stop();
-        Assert.Equal("25P04", Assert.IsAssignableFrom<PostgresException>(error).SqlState);
+        Assert.Equal("25P04", Assert.IsType<PostgresException>(error, exactMatch: false).SqlState);
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), $"the raise ended after {started.Elapsed}, not at its bound");
         Assert.Equal(1, await appending.WaitAsync(Wait));
         Assert.Equal(0, (await db.Floors().ReadAsync(CancellationToken.None)).ProtocolFloor);

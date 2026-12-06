@@ -72,14 +72,14 @@ internal sealed class CommandPickup : IHostedService, IDisposable
         this.logger = logger;
 
         var kinds = registered.ToDictionary(k => k.Kind, StringComparer.Ordinal);
-        foreach (var kind in kinds.Values.Where(k => k.Options.Convergent && handlers.Has(k.Kind)))
+        if (kinds.Values.FirstOrDefault(k => k.Options.Convergent && handlers.Has(k.Kind)) is { } convergent)
         {
-            throw new InvalidOperationException($"Kind {kind.Kind} is convergent and has a durable command handler: a command is taken under the key's token, which a convergent unit does not get.");
+            throw new InvalidOperationException($"Kind {convergent.Kind} is convergent and has a durable command handler: a command is taken under the key's token, which a convergent unit does not get.");
         }
 
-        foreach (var kind in handlers.Kinds.Where(k => !kinds.ContainsKey(k)))
+        if (handlers.Kinds.FirstOrDefault(k => !kinds.ContainsKey(k)) is { } unregistered)
         {
-            throw new InvalidOperationException($"A durable command handler is registered for the kind '{kind}', which is not registered as a unit or a keyed resource.");
+            throw new InvalidOperationException($"A durable command handler is registered for the kind '{unregistered}', which is not registered as a unit or a keyed resource.");
         }
 
         applicationStoppingToken = lifetime.ApplicationStopping;

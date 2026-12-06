@@ -266,14 +266,14 @@ public sealed class BulkOperationGuardTests
     {
         ExpressionRecorder.Instance.Clear();
         await Assert.ThrowsAsync<SentinelException>(() => query.ExecuteUpdateAsync(s => s.SetProperty(e => EF.Property<int>(e, "Id"), 1)));
-        Assert.IsAssignableFrom<MethodCallExpression>(ExpressionRecorder.Instance.Expression);
+        Assert.IsType<MethodCallExpression>(ExpressionRecorder.Instance.Expression, exactMatch: false);
         Assert.NotNull(ExpressionRecorder.Instance.EventData);
     }
 
     private static MethodCallExpression RebuildWithEmptySetters(Expression expression)
     {
-        var bulk = Assert.IsAssignableFrom<MethodCallExpression>(expression);
-        var setters = Assert.IsAssignableFrom<NewArrayExpression>(bulk.Arguments[1]);
+        var bulk = Assert.IsType<MethodCallExpression>(expression, exactMatch: false);
+        var setters = Assert.IsType<NewArrayExpression>(bulk.Arguments[1], exactMatch: false);
         var empty = Expression.NewArrayInit(setters.Type.GetElementType()!);
         return bulk.Update(bulk.Object, [bulk.Arguments[0], empty]);
     }

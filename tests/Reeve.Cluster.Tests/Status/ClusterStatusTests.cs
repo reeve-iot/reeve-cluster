@@ -46,7 +46,7 @@ public sealed class ClusterStatusTests
         clock.Advance(TimeSpan.FromSeconds(2));
 
         var thrown = await Assert.ThrowsAsync<TimeoutException>(() => read.WaitAsync(Wait));
-        Assert.IsAssignableFrom<OperationCanceledException>(thrown.InnerException);
+        Assert.IsType<OperationCanceledException>(thrown.InnerException, exactMatch: false);
     }
 
     [Fact]

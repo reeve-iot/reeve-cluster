@@ -389,7 +389,7 @@ public sealed class ClusterSlotsTests
 
         var acquire = await Record.ExceptionAsync(() => slots.AcquireAsync(key, id, limit, ttl));
 
-        Assert.IsAssignableFrom<ArgumentException>(acquire);
+        Assert.IsType<ArgumentException>(acquire, exactMatch: false);
         Assert.Empty(rows.Calls);
         Assert.Equal(0, gate.ServingChecks);
     }
@@ -402,7 +402,7 @@ public sealed class ClusterSlotsTests
     {
         var renew = await Record.ExceptionAsync(() => Slots().RenewAsync(key, id, First, TimeSpan.FromSeconds(seconds)));
 
-        Assert.IsAssignableFrom<ArgumentException>(renew);
+        Assert.IsType<ArgumentException>(renew, exactMatch: false);
         Assert.Empty(rows.Calls);
     }
 

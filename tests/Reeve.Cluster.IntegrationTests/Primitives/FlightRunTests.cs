@@ -96,7 +96,7 @@ public sealed class FlightRunTests : IClassFixture<PostgresFixture>
 
         var release = new TaskCompletionSource();
         var calls = replicas.Select(r => rig.RunAsync(r, "k", "v", during: () => release.Task)).ToList();
-        await Poll.UntilAsync(() => rig.Computations.Count >= 1, "a computation to start");
+        await Poll.UntilAsync(() => !rig.Computations.IsEmpty, "a computation to start");
         await Task.Delay(300);
         release.SetResult();
         var results = await Task.WhenAll(calls);

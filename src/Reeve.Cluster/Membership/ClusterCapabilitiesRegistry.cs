@@ -109,7 +109,7 @@ internal sealed class ClusterCapabilitiesRegistry(ICapabilityStore store, LocalP
         }
     }
 
-    private IReadOnlyList<string> Snapshot() => Snapshot(application);
+    private string[] Snapshot() => Snapshot(application);
 
     private string[] Snapshot(IEnumerable<string> applicationSet)
     {

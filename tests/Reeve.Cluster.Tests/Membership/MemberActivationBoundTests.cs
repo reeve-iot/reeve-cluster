@@ -174,7 +174,7 @@ public sealed class MemberActivationBoundTests : IDisposable
         await stop.CancelAsync();
 
         var error = await Record.ExceptionAsync(() => round.WaitAsync(Wait));
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.Equal(ReplicaPhase.CatchingUp, gate.Phase);
         Assert.Empty(fences);
     }

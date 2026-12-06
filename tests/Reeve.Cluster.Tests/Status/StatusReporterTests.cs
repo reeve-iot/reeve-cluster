@@ -213,7 +213,7 @@ public sealed class StatusReporterTests : IDisposable
 
         var json = Assert.Single(store.Reports).Sections.Single().Json;
         Assert.DoesNotContain("\\u0000", json, StringComparison.Ordinal);
-        Assert.Equal("unit\uFFFDkey", System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("v").GetString());
+        Assert.Equal("unit\uFFFDkey", System.Text.Json.JsonElement.Parse(json).GetProperty("v").GetString());
     }
 
     private sealed class StoppingSource : IStatusSectionSource

@@ -66,7 +66,7 @@ public sealed class AckCommitTests : IClassFixture<PostgresFixture>, IAsyncLifet
         var error = await Record.ExceptionAsync(() => record.WaitAsync(TimeSpan.FromSeconds(30)));
         output.WriteLine($"the record threw {error?.GetType().Name}: {error?.Message}");
         Assert.True(Stopwatch.GetElapsedTime(await commit.Task) >= TimeSpan.FromMilliseconds(900), "The commit did not wait for the standby.");
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.Equal(seq, await rig.AckedSeqAsync());
     }
 

@@ -536,7 +536,7 @@ public sealed class RelayProtocolTests
         var asking = rig.Caller.DeliverAsync(rig.TargetAddress, new AskDelivery(null, null, null, Bytes("x")), LongTimeout, TakeBound, CancellationToken.None);
         await RelayRig.SettledAsync(() => inbound.Started == 1);
         clock.Advance(TakeBound);
-        await RelayRig.SettledAsync(() => rig.Wire.Commands.Count(c => c == "Read") > 0);
+        await RelayRig.SettledAsync(() => rig.Wire.Commands.Any(c => c == "Read"));
         var reads = rig.Wire.Commands.Count(c => c == "Read");
         await Task.Delay(200);
         Assert.False(asking.IsCompleted, "a taken request is not ended at the take bound");

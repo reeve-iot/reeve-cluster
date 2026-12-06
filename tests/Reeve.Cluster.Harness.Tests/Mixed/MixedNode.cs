@@ -80,7 +80,7 @@ internal sealed class MixedNode(SampleProcess process, string build)
         }
 
         response.EnsureSuccessStatusCode();
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)).RootElement.GetProperty("enabled").GetBoolean();
+        return JsonElement.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)).GetProperty("enabled").GetBoolean();
     }
 
     public async Task<bool?> AppliedFlagAsync(string name)
@@ -92,7 +92,7 @@ internal sealed class MixedNode(SampleProcess process, string build)
         }
 
         response.EnsureSuccessStatusCode();
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)).RootElement.GetProperty("enabled").GetBoolean();
+        return JsonElement.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)).GetProperty("enabled").GetBoolean();
     }
 
     public async Task<(int? Quota, int? Setting)> AppliedConfigAsync(string tenant, string setting)
@@ -115,7 +115,7 @@ internal sealed class MixedNode(SampleProcess process, string build)
         using var response = await Process.Client.SendAsync(request).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         return response.IsSuccessStatusCode
-            ? JsonDocument.Parse(text).RootElement.Clone()
+            ? JsonElement.Parse(text).Clone()
             : throw new InvalidOperationException($"{method} {path} on {Id} ({Build}) answered {(int)response.StatusCode}: {text}");
     }
 }

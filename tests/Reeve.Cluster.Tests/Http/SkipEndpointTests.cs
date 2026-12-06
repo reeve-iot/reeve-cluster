@@ -60,8 +60,8 @@ public sealed class SkipEndpointTests : IAsyncDisposable
     [Fact]
     public async Task A_fallback_policy_counts_as_protection_for_the_skip_guard()
     {
-        await using var fallbackRig = HttpRig.Create(before: services => services.AddAuthorization(options =>
-            options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build()));
+        await using var fallbackRig = HttpRig.Create(before: services => services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build()));
         await fallbackRig.PublishAsync(5);
         fallbackRig.ToServing();
 

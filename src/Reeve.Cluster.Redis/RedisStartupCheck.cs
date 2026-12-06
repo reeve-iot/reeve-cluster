@@ -17,6 +17,8 @@ internal sealed class RedisStartupCheck(
 {
     internal static readonly Version Floor = new(6, 2, 5);
 
+    private static readonly string[] RedisFenceRequirement = ["RedisFence"];
+
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
         var hasRedisFence = kinds.Any(k => k.Options.RedisFence);
@@ -44,7 +46,7 @@ internal sealed class RedisStartupCheck(
 
         if (hasRedisFence || requirements.Count > 0)
         {
-            var needs = string.Join(", ", (hasRedisFence ? new[] { "RedisFence" } : []).Concat(requirements.Select(p => $"the Redis {p}")));
+            var needs = string.Join(", ", (hasRedisFence ? RedisFenceRequirement : []).Concat(requirements.Select(p => $"the Redis {p}")));
             foreach (var server in primaries)
             {
                 Throw(EvaluateVersion(server.EndPoint, server.Version, needs));

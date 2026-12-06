@@ -13,11 +13,11 @@ public sealed class ErrorEnvelopeHeaderTests
 {
     private static Action<IApplicationBuilder> EarlierHeaders => app => app.Use(async (context, next) =>
     {
-        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        context.Response.Headers["Access-Control-Allow-Origin"] = "https://client.example";
-        context.Response.Headers["Content-Type"] = "text/plain";
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        context.Response.Headers.AccessControlAllowOrigin = "https://client.example";
+        context.Response.Headers.ContentType = "text/plain";
         context.Response.Headers["Content-Length"] = "999";
-        context.Response.Headers["Retry-After"] = "99";
+        context.Response.Headers.RetryAfter = "99";
         context.Response.Headers["Reeve-Seq"] = "stale";
         await next();
     });
@@ -45,7 +45,7 @@ public sealed class ErrorEnvelopeHeaderTests
         Assert.Equal("1", response.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.DoesNotContain(response.Headers, header => header.Key == "Reeve-Seq");
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("replica_not_serving", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("replica_not_serving", JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class ErrorEnvelopeHeaderTests
         Assert.Equal("1", response.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.DoesNotContain(response.Headers, header => header.Key == "Reeve-Seq");
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("write_refused", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("write_refused", JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class ErrorEnvelopeHeaderTests
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("https://client.example", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
         Assert.Equal("6", response.Headers.GetValues("Reeve-Seq").Single());
-        Assert.Equal("write_unconfirmed", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("write_unconfirmed", JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class ErrorEnvelopeHeaderTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("https://client.example", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
-        Assert.Equal("write_refused", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("write_refused", JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class ErrorEnvelopeHeaderTests
     {
         await using var rig = HttpRig.Create(afterFence: app => app.Use(async (context, next) =>
         {
-            context.Response.Headers["Content-Encoding"] = "br";
+            context.Response.Headers.ContentEncoding = "br";
             await next();
         }));
         await rig.PublishAsync(5);

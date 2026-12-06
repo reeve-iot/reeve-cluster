@@ -35,7 +35,7 @@ internal static class StatusValueJson
     public static JsonSerializerOptions Options { get; } = Create(JsonSerializer.IsReflectionEnabledByDefault);
 
     public static string Serialize(IReadOnlyDictionary<string, object?> values) =>
-        JsonSerializer.Serialize(values, (JsonTypeInfo<IReadOnlyDictionary<string, object?>>)Options.GetTypeInfo(typeof(IReadOnlyDictionary<string, object?>)));
+        JsonSerializer.Serialize(values, Options.GetTypeInfo<IReadOnlyDictionary<string, object?>>());
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FallbackGuard)]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = FallbackGuard)]

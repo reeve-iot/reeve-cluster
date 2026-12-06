@@ -99,8 +99,7 @@ public sealed class PackageTests : IAsyncDisposable
         Assert.Equal(1, tracker.CloseAtDrain());
         var after = tracker.Enter();
 
-        Assert.Single(tracker.RunningAtMark());
-        Assert.False(tracker.RunningAtMark().Single().IsCompleted);
+        Assert.False(Assert.Single(tracker.RunningAtMark()).IsCompleted);
         before.Dispose();
         Assert.True(tracker.RunningAtMark().Count == 0 && tracker.Running == 1);
         after.Dispose();
