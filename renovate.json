@@ -81,6 +81,16 @@
       "enabled": false
     },
     {
+      "description": "Microsoft.CodeAnalysis.CSharp is the Roslyn version src/Reeve.Cluster.Analyzers builds against. A compiler older than it does not load the analyzer, so it stays at or below the compiler of the oldest .NET SDK the repository builds with and moves by hand.",
+      "matchDatasources": [
+        "nuget"
+      ],
+      "matchPackageNames": [
+        "Microsoft.CodeAnalysis.CSharp"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The .NET SDK major in the workflows moves by hand together with the target framework.",
       "matchDatasources": [
         "dotnet-version"

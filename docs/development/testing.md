@@ -9,7 +9,8 @@ durable-command state machines, each primitive's fail-closed outcome) are unit t
 | Project | Namespace prefix | What it holds | Needs |
 |---|---|---|---|
 | `tests/Reeve.Cluster.Tests` | `Unit.` | Decision functions, stores against fakes, options validation, metrics through a `MeterListener` | Nothing |
-| `tests/Reeve.Cluster.ArchitectureTests` | `Arch.` | Rules on the library's own source and SQL: banned tokens, no public types in the migrations, token draws, fault-point and stimulus catalogues, status records | Nothing |
+| `tests/Reeve.Cluster.ArchitectureTests` | `Arch.` | Rules on the compiled assemblies, by reflection: dependencies between the packages, no public types in the migrations, constructors, the fault-point and stimulus catalogues | Nothing |
+| `tests/Reeve.Cluster.Analyzers.Tests` | `Analyzers.` | Each diagnostic of `src/Reeve.Cluster.Analyzers`, on a sample that plants a violation and one that complies | Nothing |
 | `tests/Reeve.Cluster.IntegrationTests` | `Int.` | Every store, the migrations, capture, HTTP integration and Redis, against containers | Docker |
 | `tests/Reeve.Cluster.Harness` | | The multi-replica harness (a library, not tests; see [The harness](#the-harness)) | |
 | `tests/Reeve.Cluster.Harness.Tests` | `Harness.` | Multi-replica histories with injected faults, schedule replays, the linearizability workload, mixed-version runs and the harness's self-tests (`Harness.SelfTests`) | Docker; Linux for process mode |
@@ -19,7 +20,7 @@ durable-command state machines, each primitive's fail-closed outcome) are unit t
 
 | Lane | What runs | In CI | Locally |
 |---|---|---|---|
-| Pull request | Build, `Unit.` and `Arch.`. No containers. | `CI` workflow, on every pull request and every push to `main` | `dotnet test tests/Reeve.Cluster.Tests -c Release`, and the same for `tests/Reeve.Cluster.ArchitectureTests` |
+| Pull request | Build (with the `RC` diagnostics), `Unit.`, `Arch.` and `Analyzers.`. No containers. | `CI` workflow, on every pull request and every push to `main` | `dotnet test tests/Reeve.Cluster.Tests -c Release`, and the same for `tests/Reeve.Cluster.ArchitectureTests` and `tests/Reeve.Cluster.Analyzers.Tests` |
 | Linearizability checker | `go test` over the fixtures | `CI` workflow | `cd tests/linearizability-checker && go test ./...` |
 | Integration | `Int.` and `Harness.`, `Category!=MixedVersion`, with the Go checker built and passed in `REEVE_LINEARIZABILITY_CHECKER` | `Integration` workflow: nightly, on demand, and before every release (the `Release` workflow runs it first) | One or two named classes (below) |
 | Nightly | Tests marked `Category=Nightly`: the linearizability workload at its larger run count and the Redis Cluster run | The `nightly` job of the `Integration` workflow, on the schedule or when a manual run sets the `nightly` input. It sets `REEVE_NIGHTLY=true`. | `REEVE_NIGHTLY=true dotnet test <project> --filter Category=Nightly` |

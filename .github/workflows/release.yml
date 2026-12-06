@@ -37,6 +37,7 @@ jobs:
       - run: dotnet build Reeve.Cluster.slnx -c Release /p:Version=$VERSION
       - run: dotnet test tests/Reeve.Cluster.Tests -c Release --no-build
       - run: dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build
+      - run: dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build
       - run: dotnet pack Reeve.Cluster.slnx -c Release -o artifacts/nupkg --no-build /p:Version=$VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

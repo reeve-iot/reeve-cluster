@@ -6,6 +6,7 @@
     <PackageId>Reeve.Cluster</PackageId>
     <Description>Single-replica semantics for a service that runs as 1..N replicas over one PostgreSQL: leased membership with self-fencing, a configuration log acknowledged by every leased replica, the read index, owned units, ask and claims.</Description>
     <PackageTags>cluster;replicas;postgresql;lease;fencing;single-replica</PackageTags>
+    <ReeveEntityFrameworkOnlyInMigrations>true</ReeveEntityFrameworkOnlyInMigrations>
     <!-- Microsoft.EntityFrameworkCore.Design turns on a runtimeconfig.json for dotnet-ef; the package does not ship it. -->
     <GenerateRuntimeConfigurationFiles Condition="'$(_IsPacking)' == 'true'">false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>

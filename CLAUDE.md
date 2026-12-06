@@ -17,9 +17,10 @@ problems are fixed by releasing a package or raising a minimum version, never by
 dotnet build Reeve.Cluster.slnx -c Release
 dotnet test tests/Reeve.Cluster.Tests -c Release --no-build
 dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build
+dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build
 ```
 
-These two projects run on every pull request. The integration and multi-replica harness projects need Docker and
+These three projects run on every pull request. The integration and multi-replica harness projects need Docker and
 about 4 GB of memory; run a narrow `--filter` locally, because the `Integration` workflow runs the whole suite nightly
 and before every release. The [testing guide](docs/development/testing.md) describes the lanes.
 
@@ -62,8 +63,9 @@ Never claim a build or a test passed without the output that shows it. If you co
 ## Tests
 
 A test proves behaviour, never a value: assert what the code does, not that a constant holds its literal or that a file
-contains a line. Rules about the library's own source and SQL belong in the architecture tests; no other test reads
-source or project files and matches a pattern. No fixed sleeps and no wall-clock assertions; use fake time, a fault
+contains a line. A rule about the library's own source or SQL is a diagnostic of `src/Reeve.Cluster.Analyzers`, which
+fails the build, with a test in `tests/Reeve.Cluster.Analyzers.Tests` that plants a violation; a rule about the compiled
+assemblies is an architecture test over reflection. No test reads source or project files and matches a pattern. No fixed sleeps and no wall-clock assertions; use fake time, a fault
 point or an awaited signal. Integration tests use real PostgreSQL and Redis in containers. The test stack is xUnit v3;
 the rest is in [the testing guide](docs/development/testing.md).
 
