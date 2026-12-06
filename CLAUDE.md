@@ -41,9 +41,13 @@ and before every release. The [testing guide](docs/development/testing.md) descr
 
 ## Engineering principles
 
-Refuse rare cases instead of building mechanisms for them. Before adding a fallback, recovery path, compatibility shim
-or tolerant reader, ask how often the case really occurs; if only hand-crafted input reaches it, refuse it with a clear
-error and document the refusal.
+Refuse rare cases instead of building mechanisms for them. The code does not have to survive every misuse: whoever
+sets out to break an installation will manage it, and what matters is that the damage is noticed early and named in
+plain words. Before adding a fallback, recovery path, retry, second check, compatibility shim or tolerant reader, ask
+how often the case really occurs. If it is extremely rare, or only hand-crafted input reaches it, detect it, refuse it
+with a clear error that says what the operator can do, and document the refusal. Stopping is a valid outcome; the
+system does not have to recover from everything. When the choice is between a cheap detection with a refusal and heavy
+machinery or a hopeful rescue, choose the refusal.
 
 Source code carries no comments. Do not add any, including the explanatory comments a generated change tends to
 carry: names, types and tests carry the meaning, and the documentation carries what code cannot show. The exceptions
