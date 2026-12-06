@@ -231,7 +231,7 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
         if (Interlocked.Exchange(ref exitRequested, 1) == 0)
         {
             logger.LogCritical("Replica {ReplicaId} exits from {Phase}.", replicaId, from?.ToString() ?? "Starting");
-            _ = Task.Run(lifetime.StopApplication);
+            _ = Task.Run(lifetime.StopApplication, CancellationToken.None);
         }
     }
 

@@ -358,6 +358,26 @@ public sealed class AttemptTests
     }
 
     [Fact]
+    public async Task I7_an_attempt_held_before_its_acceptance_ends_as_abandoned_when_its_pass_is_abandoned_without_waiting_for_the_hold()
+    {
+        var held = new HeldPoint(LogFaultPoints.BeforeAttemptAccepted);
+        var store = Stores.Create(held, "a");
+        var first = await store.PublishAsync(1, TokenA, ("a", "a1"));
+        var pass = store.BeginPass(2, TokenB, ["a"]);
+        held.Arm();
+
+        var running = pass.RunAttemptAsync("a", _ => Task.FromResult(new ReconcileResult("a2")), Stores.Never);
+        await held.Reached.WaitAsync(Bounds.Safety);
+        pass.Abandon();
+        var outcome = await running.WaitAsync(Bounds.Safety);
+
+        Assert.Equal(AttemptOutcomeKind.Abandoned, outcome.Kind);
+        Assert.Null(outcome.Error);
+        Assert.Null(store.Publish(pass));
+        Assert.Same(first, store.Current);
+    }
+
+    [Fact]
     public async Task I7_a_retry_pass_begun_while_the_old_attempt_awaits_acceptance_is_the_only_one_published()
     {
         var held = new HeldPoint(LogFaultPoints.BeforeAttemptAccepted);

@@ -372,7 +372,7 @@ internal sealed class ApplierPass
 
         try
         {
-            await Store.FaultPoints.ReachAsync(LogFaultPoints.BeforeAttemptAccepted).ConfigureAwait(false);
+            await Store.FaultPoints.ReachAsync(LogFaultPoints.BeforeAttemptAccepted, attempt.Token).ConfigureAwait(false);
         }
         catch (Exception e)
         {

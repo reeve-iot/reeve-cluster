@@ -632,7 +632,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
 
         try
         {
-            await lost.WaitAsync(options.StopBudget, time).ConfigureAwait(false);
+            await lost.WaitAsync(options.StopBudget, time, CancellationToken.None).ConfigureAwait(false);
         }
         catch (TimeoutException) when (!lost.IsCompleted)
         {
@@ -830,7 +830,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
 
             CheckOwner();
 
-            var reached = runtime.points.ReachAsync(OwnedFaultPoints.EnsureOwnerBeforeEffect);
+            var reached = runtime.points.ReachAsync(OwnedFaultPoints.EnsureOwnerBeforeEffect, CancellationToken.None);
             if (!reached.IsCompletedSuccessfully)
             {
                 reached.AsTask().GetAwaiter().GetResult();
