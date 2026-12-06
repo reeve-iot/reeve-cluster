@@ -76,7 +76,8 @@ allows a place, the place is a type or member from the semantic model, not a fil
 
 The analyzer is built against `Microsoft.CodeAnalysis.CSharp` 4.14, which every .NET 11 SDK compiler can load. A newer
 version than the SDK's compiler would not load; the shipped packages turn CS8032, CS8033 and CS9057 into errors, so an
-analyzer that does not load fails the build instead of passing it silently.
+analyzer that does not load fails the build instead of passing it silently, and AD0001, so an analyzer that throws
+does too.
 
 ## Public API baselines
 

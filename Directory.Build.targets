@@ -24,7 +24,7 @@
   </ItemGroup>
 
   <PropertyGroup Condition="'$(ReeveShippedPackage)' == 'true'">
-    <WarningsAsErrors>$(WarningsAsErrors);CS8032;CS8033;CS9057</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);AD0001;CS8032;CS8033;CS9057</WarningsAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(IsAotCompatible)' == 'true'">

@@ -12,34 +12,38 @@ public sealed class SqlTextAnalyzer : DiagnosticAnalyzer
 {
     private const RegexOptions Sql = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
+
     private const string FloorStore = "Reeve.Cluster.Floors.FloorStore";
     private const string FenceStore = "Reeve.Cluster.Membership.FenceStore";
     private const string StatusStore = "Reeve.Cluster.Status.StatusStore";
 
-    private static readonly Regex SqlComment = new(@"--[^\n]*");
+    private static readonly Regex SqlComment = new(@"--[^\n]*", RegexOptions.None, Timeout);
 
     private static readonly Regex SetsFloor = new(
         @"\bSET\b(?:(?!\b(?:WHERE|FROM|RETURNING)\b)[^;])*?(?<![\w.])(protocol_floor|version_floor)\s*=(?!=)",
-        Sql);
+        Sql,
+        Timeout);
 
-    private static readonly Regex OwnedTokenSequence = new(@"\bowned_token\b", Sql);
+    private static readonly Regex OwnedTokenSequence = new(@"\bowned_token\b", Sql, Timeout);
 
     private static readonly Regex OwnedTokenDefinitions = new(
         @"\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+reeve_cluster\.draw_token\s*\(.*?\$\$.*?\$\$|\bCREATE\s+SEQUENCE\s+reeve_cluster\.owned_token\b[^;]*;",
-        Sql | RegexOptions.Singleline);
+        Sql | RegexOptions.Singleline,
+        Timeout);
 
     private static readonly ImmutableHashSet<string> SequenceDeclarations =
         ImmutableHashSet.Create(StringComparer.Ordinal, "HasSequence", "CreateSequence", "DropSequence");
 
-    private static readonly Regex SelectsFenceHistory = new(@"\b(FROM|JOIN)\s+(reeve_cluster\.)?fence_history\b", Sql);
+    private static readonly Regex SelectsFenceHistory = new(@"\b(FROM|JOIN)\s+(reeve_cluster\.)?fence_history\b", Sql, Timeout);
 
-    private static readonly Regex SelectsMemberStatus = new(@"\b(FROM|JOIN)\s+(reeve_cluster\.)?member_status\b", Sql);
+    private static readonly Regex SelectsMemberStatus = new(@"\b(FROM|JOIN)\s+(reeve_cluster\.)?member_status\b", Sql, Timeout);
 
     private static readonly (string What, Regex Pattern)[] Banned =
     [
-        ("A concurrent index build", new Regex(@"\bCONCURRENTLY\b|\bNpgsql:CreatedConcurrently\b", Sql)),
-        ("A session-scoped advisory lock", new Regex(@"\bpg_(try_)?advisory_lock(_shared)?\s*\(|\bpg_advisory_unlock(_all|_shared)?\s*\(", Sql)),
-        ("A Redis script", new Regex(@"^EVAL$|\bEVALSHA\b", Sql)),
+        ("A concurrent index build", new Regex(@"\bCONCURRENTLY\b|\bNpgsql:CreatedConcurrently\b", Sql, Timeout)),
+        ("A session-scoped advisory lock", new Regex(@"\bpg_(try_)?advisory_lock(_shared)?\s*\(|\bpg_advisory_unlock(_all|_shared)?\s*\(", Sql, Timeout)),
+        ("A Redis script", new Regex(@"^EVAL$|\bEVALSHA\b", Sql, Timeout)),
     ];
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
