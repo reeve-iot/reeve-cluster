@@ -31,7 +31,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
       - if: ${{ env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
         run: dotnet tool restore
       - if: ${{ env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
