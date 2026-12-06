@@ -340,6 +340,10 @@ internal sealed class ReadIndex : IDisposable
         {
             timer.Dispose();
             callerCancel.Dispose();
+            if (ended.TrySetResult())
+            {
+                read.Dispose();
+            }
         }
 
         private void End(TaskCompletionSource? cause)
