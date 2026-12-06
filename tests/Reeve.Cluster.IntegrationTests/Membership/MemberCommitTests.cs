@@ -72,7 +72,7 @@ public sealed class MemberCommitTests : IClassFixture<PostgresFixture>, IAsyncLi
         var error = await Record.ExceptionAsync(() => write.WaitAsync(Wait));
 
         output.WriteLine($"the write threw {error?.GetType().Name} after {clock.Elapsed}: {error?.Message}");
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1.9), $"The write ended after {clock.Elapsed}, before its token.");
         Assert.Equal("draining", (await db.ReadRowAsync("r1")).State);
     }

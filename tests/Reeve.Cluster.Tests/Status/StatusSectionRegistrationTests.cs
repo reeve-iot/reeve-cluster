@@ -180,7 +180,7 @@ public sealed class StatusSectionRegistrationTests : IDisposable
         Assert.Equal(["phase", "billing"], report.Sections.Select(s => s.Name));
         var json = report.Sections[1].Json;
         Assert.DoesNotContain("\\u0000", json, StringComparison.Ordinal);
-        var root = System.Text.Json.JsonDocument.Parse(json).RootElement;
+        var root = System.Text.Json.JsonElement.Parse(json);
         Assert.Equal(1, root.GetProperty("a\uFFFDb").GetInt32());
         Assert.Equal("g\uFFFDh", root.GetProperty("nested").GetProperty("c\uFFFDd")[0].GetProperty("e\uFFFDf").GetString());
         Assert.Empty(logger.Entries);

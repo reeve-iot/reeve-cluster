@@ -49,7 +49,7 @@ internal static class ClusterHttpJson
     private static readonly JsonSerializerOptions Unconfigured = CreateUnconfigured();
 
     public static JsonTypeInfo<T> Info<T>(HttpContext context) =>
-        (JsonTypeInfo<T>)ApplicationOptions(context).GetTypeInfo(typeof(T));
+        ApplicationOptions(context).GetTypeInfo<T>();
 
     private static JsonSerializerOptions ApplicationOptions(HttpContext context) =>
         context.RequestServices?.GetService<IOptions<JsonOptions>>()?.Value.SerializerOptions ?? Unconfigured;

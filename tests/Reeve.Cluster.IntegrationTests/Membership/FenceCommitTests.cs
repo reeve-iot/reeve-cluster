@@ -55,7 +55,7 @@ public sealed class FenceCommitTests : IClassFixture<PostgresFixture>, IAsyncLif
         var error = await Record.ExceptionAsync(() => record.WaitAsync(Wait));
 
         output.WriteLine($"the record threw {error?.GetType().Name} after {clock.Elapsed}: {error?.Message}");
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1.9), $"The record ended after {clock.Elapsed}, before its token.");
 
         Assert.Equal(40, Assert.Single(await db.ReadFenceHistoryAsync("r1")).Epoch);

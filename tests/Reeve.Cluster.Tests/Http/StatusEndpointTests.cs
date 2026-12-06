@@ -69,7 +69,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         var response = await rig.GetAsync("/status");
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, text);
-        var body = JsonDocument.Parse(text).RootElement;
+        var body = JsonElement.Parse(text);
         var member = body.GetProperty("members")[0];
         Assert.Equal(("r1", 7, "fenced", false), (member.GetProperty("replicaId").GetString(), member.GetProperty("epoch").GetInt32(), member.GetProperty("state").GetString(), member.GetProperty("leaseValid").GetBoolean()));
         var section = member.GetProperty("sections")[0];
@@ -93,7 +93,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
             text);
 
         var typed = await new Reeve.Cluster.Status.ClusterStatus(store, Microsoft.Extensions.Options.Options.Create(new ClusterOptions()), TimeProvider.System).ReadAsync();
-        var body = JsonDocument.Parse(text).RootElement;
+        var body = JsonElement.Parse(text);
         Assert.Equal(typed.ReadAt, body.GetProperty("readAt").GetDateTimeOffset());
         var (member, json) = (Assert.Single(typed.Members), body.GetProperty("members")[0]);
         Assert.Equal(
@@ -115,7 +115,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         rig.ToServing();
 
         var response = await rig.GetAsync("/status");
-        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
 
         var sections = body.GetProperty("members")[0].GetProperty("sections");
         Assert.Equal(["phase", "queue-depth"], sections.EnumerateArray().Select(x => x.GetProperty("name").GetString()));
@@ -142,7 +142,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         store.OnRead = () => throw new InvalidOperationException("the database is down");
 
         var response = await rig.GetAsync("/status");
-        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(ReeveClusterStatusEndpoint.Unavailable, body.GetProperty("errorCode").GetString());
@@ -177,7 +177,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         var response = await request.WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal(ReeveClusterStatusEndpoint.Unavailable, JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal(ReeveClusterStatusEndpoint.Unavailable, JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         var response = await rig.GetAsync("/status");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("replica_not_serving", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("replica_not_serving", JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
         await snake.PublishAsync(5);
         snake.ToServing();
 
-        var body = JsonDocument.Parse(await (await snake.GetAsync("/status")).Content.ReadAsStringAsync()).RootElement;
+        var body = JsonElement.Parse(await (await snake.GetAsync("/status")).Content.ReadAsStringAsync());
 
         Assert.True(body.TryGetProperty("readAt", out _));
         Assert.True(body.GetProperty("members")[0].TryGetProperty("replicaId", out _));
@@ -238,7 +238,7 @@ public sealed class StatusEndpointTests : IAsyncDisposable
             configure: services =>
             {
                 services.AddSingleton<IStatusStore>(store);
-                services.AddAuthorization(o => o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build());
+                services.AddAuthorizationBuilder().SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build());
             },
             afterFence: app => ((IEndpointRouteBuilder)app).MapReeveClusterStatus("/status"));
         await fallback.PublishAsync(5);

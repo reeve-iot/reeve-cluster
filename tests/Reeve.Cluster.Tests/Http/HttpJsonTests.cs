@@ -12,6 +12,8 @@ namespace Unit.Http;
 
 public sealed class HttpJsonTests
 {
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
     public static TheoryData<string> Applications => ["default", "snake_case", "no_reflection"];
 
     [Theory]
@@ -40,8 +42,8 @@ public sealed class HttpJsonTests
     public void The_skip_requests_are_read_as_before(string application)
     {
         var options = Options(application).SerializerOptions;
-        var open = JsonSerializer.Deserialize("""{"aggregateType":"devices","fromSeq":9,"reason":"bad row","openedBy":"op"}""", (JsonTypeInfo<SkipOpenBody>)options.GetTypeInfo(typeof(SkipOpenBody)));
-        var close = JsonSerializer.Deserialize("{}", (JsonTypeInfo<SkipCloseBody>)options.GetTypeInfo(typeof(SkipCloseBody)));
+        var open = JsonSerializer.Deserialize("""{"aggregateType":"devices","fromSeq":9,"reason":"bad row","openedBy":"op"}""", options.GetTypeInfo<SkipOpenBody>());
+        var close = JsonSerializer.Deserialize("{}", options.GetTypeInfo<SkipCloseBody>());
 
         var reference = ReferenceOptions(application);
 
@@ -106,7 +108,7 @@ public sealed class HttpJsonTests
                     fences = m.Fences.Select(f => new { epoch = f.Epoch, trigger = f.Trigger, fencedAt = f.FencedAt, spanSeconds = f.Span.TotalSeconds }),
                 }),
             },
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Web);
 
         Assert.Equal(reference, JsonSerializer.Serialize(StatusBody.Of(read), ClusterStatusJsonContext.Default.StatusBody));
     }

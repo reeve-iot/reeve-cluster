@@ -279,7 +279,7 @@ public sealed class MemberActivationTests : IDisposable
 
         var error = await Record.ExceptionAsync(() => activation.RunAsync(gate.Phase, Epoch, Now, stop.Token).WaitAsync(Wait));
 
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.Equal(1, store.Activations);
         Assert.Equal(ReplicaPhase.CatchingUp, gate.Phase);
         Assert.Empty(fences);

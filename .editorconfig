@@ -35,6 +35,12 @@ dotnet_diagnostic.CA1727.severity = none
 
 [tests/**/*.cs]
 dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA2027.severity = none
+dotnet_diagnostic.xUnit1042.severity = none
+dotnet_diagnostic.xUnit1044.severity = none
+dotnet_diagnostic.xUnit1045.severity = none
 
 [samples/**/*.cs]
 dotnet_diagnostic.CA2007.severity = none

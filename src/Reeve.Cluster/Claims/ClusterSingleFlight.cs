@@ -126,7 +126,7 @@ internal sealed partial class ClusterSingleFlight(
         }
     }
 
-    private SingleFlightResult LoggedUnknown(string key, byte[] value)
+    private SingleFlightResult.ComputedUnknown LoggedUnknown(string key, byte[] value)
     {
         LogResultUnknown(logger, LogText.Safe(key));
         return new SingleFlightResult.ComputedUnknown(value);

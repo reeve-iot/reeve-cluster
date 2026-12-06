@@ -173,7 +173,7 @@ internal sealed class RenewalLoop : IAsyncDisposable
                     RenewalOutcome.OtherTimeline => "other_timeline",
                     RenewalOutcome.NotMine => "not_mine",
                     RenewalOutcome.Unknown => "unknown",
-                    _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),
+                    _ => throw new InvalidOperationException($"Unknown renewal outcome {outcome}."),
                 }));
                 gate.ApplyRenewal(new RenewalAttempt(target.Epoch, t0), outcome);
             }

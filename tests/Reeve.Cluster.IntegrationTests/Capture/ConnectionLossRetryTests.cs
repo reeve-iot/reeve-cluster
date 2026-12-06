@@ -46,7 +46,7 @@ public sealed class ConnectionLossRetryTests : IClassFixture<PostgresFixture>
 
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => transaction.CommitAsync());
 
-        var lost = Assert.IsAssignableFrom<NpgsqlException>(failure);
+        var lost = Assert.IsType<NpgsqlException>(failure, exactMatch: false);
         Assert.True(lost.IsTransient, Describe(lost));
         Assert.Equal(0, rig.Interceptor.PairCount);
         Assert.Empty(request.Scope.OpenTransactions);

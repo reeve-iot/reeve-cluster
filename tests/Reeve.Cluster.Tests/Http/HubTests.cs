@@ -10,6 +10,7 @@ namespace Unit.Http;
 public sealed class HubTests : IAsyncDisposable
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private readonly HttpRig rig = HttpRig.Create();
 
@@ -19,7 +20,7 @@ public sealed class HubTests : IAsyncDisposable
     {
         using var message = JsonDocument.Parse(completion);
         Assert.False(message.RootElement.TryGetProperty("error", out var error), $"invocation failed: {error}");
-        return message.RootElement.GetProperty("result").Deserialize<Seen>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        return message.RootElement.GetProperty("result").Deserialize<Seen>(Web)!;
     }
 
     private static string Error(string completion)

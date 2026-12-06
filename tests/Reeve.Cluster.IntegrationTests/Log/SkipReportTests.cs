@@ -200,7 +200,7 @@ public sealed class SkipReportTests : IClassFixture<PostgresFixture>, IAsyncLife
 
         Assert.Same(before, monitor.Last);
         var warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning);
-        Assert.IsAssignableFrom<OperationCanceledException>(warning.Exception);
+        Assert.IsType<OperationCanceledException>(warning.Exception, exactMatch: false);
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Information);
         await blocker.RollbackAsync();
     }

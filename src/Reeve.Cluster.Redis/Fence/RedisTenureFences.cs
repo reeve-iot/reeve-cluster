@@ -88,11 +88,14 @@ internal sealed class RedisTenureFences : ITenureFence, IDisposable
             var deleted = await Task.Run(() => fence.DeleteOwnAsync(cancellationToken), CancellationToken.None)
                 .WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
-            logger.LogInformation(
-                deleted ? "Fence step 5 deleted the Redis fence key of {Kind}/{Key} tenure {Token}." : "Fence step 5 left the Redis fence key of {Kind}/{Key}: it no longer holds tenure {Token}.",
-                tenure.Kind,
-                tenure.Key,
-                tenure.Token);
+            if (deleted)
+            {
+                logger.LogInformation("Fence step 5 deleted the Redis fence key of {Kind}/{Key} tenure {Token}.", tenure.Kind, tenure.Key, tenure.Token);
+            }
+            else
+            {
+                logger.LogInformation("Fence step 5 left the Redis fence key of {Kind}/{Key}: it no longer holds tenure {Token}.", tenure.Kind, tenure.Key, tenure.Token);
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

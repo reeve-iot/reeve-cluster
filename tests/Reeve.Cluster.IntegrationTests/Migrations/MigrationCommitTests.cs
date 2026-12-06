@@ -75,7 +75,7 @@ public sealed class MigrationCommitTests : IClassFixture<PostgresFixture>, IAsyn
         var error = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(30)));
 
         output.WriteLine($"the run threw {error?.GetType().Name} after {clock.Elapsed}: {error?.Message}");
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.IsType<OperationCanceledException>(error, exactMatch: false);
         Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1.9), $"The run ended after {clock.Elapsed}, before its token.");
         Assert.Equal(1L, await HistoryCountAsync(cs));
 

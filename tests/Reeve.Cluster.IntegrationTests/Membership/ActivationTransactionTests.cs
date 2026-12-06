@@ -282,7 +282,7 @@ public sealed class ActivationTransactionTests : IClassFixture<PostgresFixture>,
         Assert.True(
             held >= bound - TimeSpan.FromMilliseconds(100) && held <= bound + TimeSpan.FromSeconds(2),
             $"the activation held the lock for {held} by the server's clock; its transaction_timeout is RenewTimeout + 1 s = {bound}");
-        Assert.Equal("25P04", Assert.IsAssignableFrom<PostgresException>(error).SqlState);
+        Assert.Equal("25P04", Assert.IsType<PostgresException>(error, exactMatch: false).SqlState);
         Assert.Equal("joining", (await db.ReadRowAsync("r1")).State);
     }
 

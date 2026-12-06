@@ -185,7 +185,7 @@ public sealed class SkipEndpointIntegrationTests : IClassFixture<PostgresFixture
     }
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
-        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        JsonElement.Parse(await response.Content.ReadAsStringAsync());
 
     private async Task<HttpHostRig> HostAsync(
         ReplicaPhase phase, TimeSpan? readIndexTimeout = null, Func<HttpContext, ClusterHttpError, Task>? writeError = null)

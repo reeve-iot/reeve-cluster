@@ -69,7 +69,7 @@ public sealed class FenceMiddlewareIntegrationTests : IClassFixture<PostgresFixt
     {
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(1, response.Headers.RetryAfter?.Delta?.TotalSeconds);
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString();
+        return JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString();
     }
 
     [Fact]

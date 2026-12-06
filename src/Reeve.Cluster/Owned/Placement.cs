@@ -123,9 +123,9 @@ internal static class Placement
         var load = members.ToDictionary(m => m.ReplicaId, _ => 0, StringComparer.Ordinal);
         foreach (var row in rows)
         {
-            if (row.HoldValid && placed.ContainsKey(row.Kind) && row.Row.OwnerReplica is { } owner && load.ContainsKey(owner))
+            if (row.HoldValid && placed.ContainsKey(row.Kind) && row.Row.OwnerReplica is { } owner && load.TryGetValue(owner, out var count))
             {
-                load[owner]++;
+                load[owner] = count + 1;
             }
         }
 

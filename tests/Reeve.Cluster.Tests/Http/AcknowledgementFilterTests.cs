@@ -29,7 +29,7 @@ public sealed class AcknowledgementFilterTests : IAsyncDisposable
     private static async Task<(string? Code, string? Detail)> ProblemAsync(HttpResponseMessage response)
     {
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
         return (body.GetProperty("errorCode").GetString(), body.TryGetProperty("detail", out var d) ? d.GetString() : null);
     }
 

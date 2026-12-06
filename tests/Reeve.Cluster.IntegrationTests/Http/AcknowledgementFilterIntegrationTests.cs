@@ -55,7 +55,7 @@ public sealed class AcknowledgementFilterIntegrationTests : IClassFixture<Postgr
         response.Headers.TryGetValues(name, out var values) ? string.Join("|", values) : null;
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
-        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errorCode").GetString();
+        JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString();
 
     private static Task<HttpResponseMessage> PostAsync(HttpHostRig host, string query) => host.Client.PostAsync("/write?" + query, null);
 

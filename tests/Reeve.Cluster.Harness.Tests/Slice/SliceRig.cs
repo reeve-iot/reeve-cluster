@@ -9,6 +9,8 @@ namespace Harness.Slice;
 
 internal sealed class SliceRig : IAsyncDisposable
 {
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
     private readonly Dictionary<Replica, HttpClient> clients = [];
 
@@ -133,7 +135,7 @@ internal sealed class SliceRig : IAsyncDisposable
     }
 
     public static async Task<ItemView> ItemAsync(HttpResponseMessage response) =>
-        JsonSerializer.Deserialize<ItemView>(await response.Content.ReadAsStringAsync(), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        JsonSerializer.Deserialize<ItemView>(await response.Content.ReadAsStringAsync(), Web)!;
 
     public async ValueTask DisposeAsync()
     {

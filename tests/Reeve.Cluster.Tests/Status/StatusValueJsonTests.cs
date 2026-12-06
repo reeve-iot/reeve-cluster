@@ -48,7 +48,7 @@ public sealed class StatusValueJsonTests
 
         Assert.Equal(
             JsonSerializer.Serialize(values, Reflection),
-            JsonSerializer.Serialize(values, GeneratedOnly.GetTypeInfo(typeof(IReadOnlyDictionary<string, object?>))));
+            JsonSerializer.Serialize(values, GeneratedOnly.GetTypeInfo<IReadOnlyDictionary<string, object?>>()));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class StatusValueJsonTests
     {
         IReadOnlyDictionary<string, object?> values = new Dictionary<string, object?> { ["probe"] = new Probe("p", [1]) };
 
-        Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(values, GeneratedOnly.GetTypeInfo(typeof(IReadOnlyDictionary<string, object?>))));
+        Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(values, GeneratedOnly.GetTypeInfo<IReadOnlyDictionary<string, object?>>()));
     }
 
     private sealed record Probe(string Name, int[] Counts);

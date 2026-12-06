@@ -204,7 +204,7 @@ public sealed class HandOverTests : IClassFixture<PostgresFixture>
 
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => transaction.CommitAsync());
 
-        var lost = Assert.IsAssignableFrom<NpgsqlException>(failure);
+        var lost = Assert.IsType<NpgsqlException>(failure, exactMatch: false);
         Assert.True(lost.IsTransient, $"{lost.GetType().Name}, SqlState {(lost as PostgresException)?.SqlState}, inner {lost.InnerException?.GetType().Name}");
         Assert.Equal(0, rig.Interceptor.PairCount);
         Assert.Empty(request.Scope.OpenTransactions);

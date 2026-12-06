@@ -302,7 +302,7 @@ internal sealed class ApplierPass
             }
             finally
             {
-                timer.Cancel();
+                await timer.CancelAsync().ConfigureAwait(false);
             }
         }
     }

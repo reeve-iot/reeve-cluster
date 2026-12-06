@@ -279,7 +279,7 @@ public sealed class StatusStoreTests : IClassFixture<PostgresFixture>, IAsyncLif
             }
 
             var thrown = await Assert.ThrowsAsync<TimeoutException>(() => status.ReadAsync(Never));
-            Assert.IsAssignableFrom<OperationCanceledException>(thrown.InnerException);
+            Assert.IsType<OperationCanceledException>(thrown.InnerException, exactMatch: false);
             await transaction.RollbackAsync();
         }
 
