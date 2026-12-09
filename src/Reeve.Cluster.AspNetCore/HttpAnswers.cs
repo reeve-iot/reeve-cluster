@@ -44,12 +44,9 @@ internal sealed partial class HttpAnswers(
                 return new ClusterHttpError(StatusCodes.Status503ServiceUnavailable, RefusalResponse.WriteRefused, RefusalResponse.WriteRefusedDetail);
 
             case VerdictKind.Unconfirmed:
-                if (success)
+                if (success && kind == AnswerKind.Replace)
                 {
-                    if (kind == AnswerKind.Replace)
-                    {
-                        PrepareErrorResponse(context);
-                    }
+                    PrepareErrorResponse(context);
                 }
                 SetSeq(response, verdict);
                 if (success)

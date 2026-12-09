@@ -73,7 +73,7 @@ public sealed class ChangeLogAppendTests : IClassFixture<PostgresFixture>
         Assert.Equal(request.Scope.Seqs, (IEnumerable<long>)append.State[ObservationKeys.Seqs]!);
         Assert.Equal(highest, request.Scope.Seqs[^1]);
         Assert.Equal(((ClusterScope)request.Scope).Id, append.State[ObservationKeys.Request]);
-        Assert.Equal(false, append.State[ObservationKeys.Refused]);
+        Assert.False(Assert.IsType<bool>(append.State[ObservationKeys.Refused]));
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public sealed class ChangeLogAppendTests : IClassFixture<PostgresFixture>
 
         var refused = Assert.Single(rig.Events.All);
         Assert.Equal(LogActions.WAppend, refused.Action);
-        Assert.Equal(true, refused.State![ObservationKeys.Refused]);
+        Assert.True(Assert.IsType<bool>(refused.State![ObservationKeys.Refused]));
         Assert.Empty((IEnumerable<long>)refused.State[ObservationKeys.Seqs]!);
     }
 

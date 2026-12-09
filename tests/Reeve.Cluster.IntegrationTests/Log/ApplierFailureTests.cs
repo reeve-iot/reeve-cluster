@@ -129,8 +129,8 @@ public sealed class ApplierFailureTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(PassOutcome.Published, await rig.PassAsync());
 
         var begin = rig.Events.All.Last(e => e.Action == LogActions.PassBegin).State!;
-        Assert.Equal(true, begin["full"]);
-        Assert.Equal(false, begin["reload"]);
+        Assert.True(Assert.IsType<bool>(begin["full"]));
+        Assert.False(Assert.IsType<bool>(begin["reload"]));
         Assert.True(rig["a"].Calls.Last().FullLoad);
         Assert.True(rig["b"].Calls.Last().FullLoad);
         Assert.Contains(LogFaultPoints.BeforeFullReload.Name, points.Reached);
@@ -181,8 +181,8 @@ public sealed class ApplierFailureTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(LoadOutcome.Loaded, await loading.WaitAsync(Wait));
         Assert.NotSame(kept, rig.Store.Current);
         var begin = rig.Events.All.Last(e => e.Action == LogActions.PassBegin).State!;
-        Assert.Equal(true, begin["full"]);
-        Assert.Equal(true, begin["reload"]);
+        Assert.True(Assert.IsType<bool>(begin["full"]));
+        Assert.True(Assert.IsType<bool>(begin["reload"]));
         Assert.True(rig["a"].Calls.Last().FullLoad);
         Assert.True(rig["b"].Calls.Last().FullLoad);
     }
@@ -238,7 +238,7 @@ public sealed class ApplierFailureTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(1L, stalled.Generation);
         Assert.Equal(2L, stalled.FirstUnappliedSeq);
         var section = (await new ApplierStatusSection(rig.Applier).CollectAsync(CancellationToken.None)).Values;
-        Assert.Equal(true, section["stalled"]);
+        Assert.True(Assert.IsType<bool>(section["stalled"]));
         Assert.Equal("a", section["failingType"]);
         Assert.Equal(2L, section["firstUnappliedSeq"]);
 

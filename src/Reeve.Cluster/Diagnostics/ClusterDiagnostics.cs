@@ -12,10 +12,10 @@ public static partial class ClusterDiagnostics
     /// <summary>The name of the meter, for <c>AddMeter</c>.</summary>
     public const string Name = "Reeve.Cluster";
 
-    internal static Meter Meter => Holder.Meter;
+    internal static Meter Meter => Holder.Value;
 
     private static class Holder
     {
-        internal static readonly Meter Meter = new(Name);
+        internal static readonly Meter Value = new(Name);
     }
 }

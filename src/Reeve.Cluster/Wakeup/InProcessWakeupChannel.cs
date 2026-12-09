@@ -4,7 +4,7 @@ namespace Reeve.Cluster.Wakeup;
 
 internal sealed class InProcessWakeupChannel : IWakeupChannel
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly ILogger logger;
     private Subscription[] subscriptions = [];
 

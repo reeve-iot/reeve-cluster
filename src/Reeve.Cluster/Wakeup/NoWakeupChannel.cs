@@ -10,11 +10,11 @@ internal sealed class NoWakeupChannel : IWakeupChannel
 
     public ValueTask PublishAsync(Wakeup wakeup, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
-    public IDisposable Subscribe(WakeupKind kind, Action<Wakeup> handler) => Nothing.Instance;
+    public IDisposable Subscribe(WakeupKind kind, Action<Wakeup> handler) => Nothing.Shared;
 
     private sealed class Nothing : IDisposable
     {
-        public static Nothing Instance { get; } = new();
+        public static Nothing Shared { get; } = new();
 
         public void Dispose()
         {

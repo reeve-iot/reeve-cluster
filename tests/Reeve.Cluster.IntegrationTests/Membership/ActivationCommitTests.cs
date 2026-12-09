@@ -92,7 +92,7 @@ public sealed class ActivationCommitTests : IClassFixture<PostgresFixture>, IAsy
 
         await AwaitAsync(gate, g => g.Phase is ReplicaPhase.Fenced or ReplicaPhase.Starting || g.Epoch > first);
         var step3 = Assert.Single(events.All, e => e.Action == MembershipActions.FStep && Equals(e.State!["k"], 3) && Equals(e.State["epoch"], first));
-        Assert.Equal(true, step3.State!["released"]);
+        Assert.True(Assert.IsType<bool>(step3.State!["released"]));
 
         await AwaitAsync(gate, g => g.Phase == ReplicaPhase.Serving && g.Epoch > first, Wait + leaseTtl);
         var row = await db.ReadRowAsync("r1");

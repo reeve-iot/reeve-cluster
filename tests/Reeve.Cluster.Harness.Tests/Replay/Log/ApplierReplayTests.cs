@@ -83,7 +83,7 @@ public sealed class ApplierReplayTests(StackFixture stack, ITestOutputHelper out
         poll.Release();
         Assert.Equal(AckOutcome.Acknowledged.None, await ack.WaitAsync(Limit));
         var pass = rig.Run.Events.Of("r1").Last(e => e.Action == LogActions.PassBegin && Convert.ToInt64(e.State![ObservationKeys.Head]) == reused);
-        Assert.Equal(true, pass.State!["full"]);
+        Assert.True(Assert.IsType<bool>(pass.State!["full"]));
         var done = rig.Run.Events.WaitSets().Single(w => w.Action == LogActions.AckDone && w.AwaitedSeq == reused);
         Assert.True(pass.Sequence < done.Sequence, "the acknowledgement came after the pass that applied the new entry");
     }

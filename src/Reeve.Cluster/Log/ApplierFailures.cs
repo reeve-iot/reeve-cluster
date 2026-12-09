@@ -310,7 +310,7 @@ internal sealed class StuckAttemptWatch : IDisposable
             }
 
             var time = store.Time;
-            var unreturned = store.Unreturned;
+            var unreturned = store.UnreturnedSnapshot();
             foreach (var attempt in graces.Keys.Where(a => !unreturned.Any(u => ReferenceEquals(u.Attempt, a))).ToList())
             {
                 graces.Remove(attempt);
@@ -378,7 +378,7 @@ internal sealed class StuckAttemptWatch : IDisposable
                 return;
             }
 
-            stuck = store.Unreturned.Where(u => DeadlineLocked(u) <= now).OrderBy(u => u.Attempt.Started).FirstOrDefault();
+            stuck = store.UnreturnedSnapshot().Where(u => DeadlineLocked(u) <= now).OrderBy(u => u.Attempt.Started).FirstOrDefault();
             if (stuck is not null && !graces.ContainsKey(stuck.Attempt))
             {
                 var late = time.GetElapsedTime(ApplierFailureRules.StuckAt(stuck, allowance, time.TimestampFrequency), now);

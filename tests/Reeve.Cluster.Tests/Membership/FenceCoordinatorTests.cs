@@ -173,7 +173,7 @@ public sealed class FenceCoordinatorTests : IDisposable
 
             Assert.Equal(Epoch, Assert.Single(store.Releases));
             Assert.Equal("timeline", Assert.Single(store.Records).Trigger);
-            Assert.Equal(true, events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["released"]);
+            Assert.True(Assert.IsType<bool>(events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["released"]));
         });
     }
 
@@ -190,7 +190,7 @@ public sealed class FenceCoordinatorTests : IDisposable
             Assert.Empty(store.Releases);
             Assert.DoesNotContain("release", Order());
             Assert.Equal([1, 2, 3, 4, 5, 6], Steps());
-            Assert.Equal(true, events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["skip3"]);
+            Assert.True(Assert.IsType<bool>(events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["skip3"]));
             Assert.Equal("zero-row-renewal", Assert.Single(store.Records).Trigger);
         });
     }
@@ -214,7 +214,7 @@ public sealed class FenceCoordinatorTests : IDisposable
             await store.ReleaseCancelled.WaitAsync(Wait);
             await AwaitPhase(ReplicaPhase.Fenced);
 
-            Assert.Equal(false, events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["released"]);
+            Assert.False(Assert.IsType<bool>(events.Of(MembershipActions.FStep).Single(e => (int)e.State!["k"]! == 3).State!["released"]));
             Assert.Single(store.Records);
         });
     }
@@ -344,7 +344,7 @@ public sealed class FenceCoordinatorTests : IDisposable
             (await store.NextRead()).Answer(taken);
 
             await AwaitPhase(ReplicaPhase.Exited);
-            Assert.Equal(true, Assert.Single(events.Of(MembershipActions.Rejoin)).State!["exit"]);
+            Assert.True(Assert.IsType<bool>(Assert.Single(events.Of(MembershipActions.Rejoin)).State!["exit"]));
         });
     }
 
@@ -390,7 +390,7 @@ public sealed class FenceCoordinatorTests : IDisposable
             time.Advance(TimeSpan.FromTicks(1));
             (await store.NextRead()).Answer(OwnFencedRow());
             await AwaitPhase(ReplicaPhase.Starting);
-            Assert.Equal(false, Assert.Single(events.Of(MembershipActions.Rejoin)).State!["exit"]);
+            Assert.False(Assert.IsType<bool>(Assert.Single(events.Of(MembershipActions.Rejoin)).State!["exit"]));
         });
     }
 

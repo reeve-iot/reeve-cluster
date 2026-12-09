@@ -126,7 +126,8 @@ internal static class EntryCapture
             {
                 if (!indexes.TryGetValue(key, out var index))
                 {
-                    indexes.Add(key, index = new PrincipalIndex(key.Properties));
+                    index = new PrincipalIndex(key.Properties);
+                    indexes.Add(key, index);
                 }
 
                 index.Add(entry, key.Properties.Select(p => entry.Property(p.Name).CurrentValue).ToArray());
@@ -237,7 +238,8 @@ internal static class EntryCapture
         {
             if (!byKey.TryGetValue(values, out var matches))
             {
-                byKey.Add(values, matches = []);
+                matches = [];
+                byKey.Add(values, matches);
             }
 
             matches.Add(entry);

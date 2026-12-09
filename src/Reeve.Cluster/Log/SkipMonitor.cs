@@ -24,7 +24,7 @@ internal sealed partial class SkipMonitor(
         """;
 
     private readonly TimeSpan interval = options.Value.StatusReportInterval;
-    private readonly object sync = new();
+    private readonly Lock sync = new();
 
     private readonly Dictionary<long, OpenSkip> counted = [];
     private bool disposed;

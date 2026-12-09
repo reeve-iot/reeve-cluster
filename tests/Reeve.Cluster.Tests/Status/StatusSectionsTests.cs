@@ -67,7 +67,7 @@ public sealed class StatusSectionsTests : IDisposable
         Assert.Null(values["cursorToken"]);
         Assert.Null(values["generation"]);
         Assert.Null(values["observedHead"]);
-        Assert.Equal(false, values["stalled"]);
+        Assert.False(Assert.IsType<bool>(values["stalled"]));
         Assert.Null(values["stalledForSeconds"]);
         Assert.Null(values["failingType"]);
         Assert.Equal(1L, values["firstUnappliedSeq"]);

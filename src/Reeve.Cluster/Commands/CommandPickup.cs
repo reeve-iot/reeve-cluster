@@ -12,7 +12,7 @@ namespace Reeve.Cluster.Commands;
 
 internal sealed class CommandHandlers(IReadOnlyDictionary<string, (IDurableCommandHandler Handler, InDoubtPolicy InDoubt)> byKind)
 {
-    public IReadOnlyCollection<string> Kinds => byKind.Keys.ToArray();
+    public IReadOnlyCollection<string> Kinds { get; } = [.. byKind.Keys];
 
     public bool Has(string kind) => byKind.ContainsKey(kind);
 
@@ -138,9 +138,9 @@ internal sealed class CommandPickup : IHostedService, IDisposable
     internal async Task PassAsync(CancellationToken cancellationToken)
     {
         var kinds = handlers.Kinds;
-        var running = tenures.RunningOf(kinds);
-        Forget(running);
-        if (running.Count == 0)
+        var runningTenures = tenures.RunningOf(kinds);
+        Forget(runningTenures);
+        if (runningTenures.Count == 0)
         {
             return;
         }
@@ -158,7 +158,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
         }
 
         var wanted = active.ToHashSet();
-        foreach (var tenure in running)
+        foreach (var tenure in runningTenures)
         {
             if (!wanted.Contains((tenure.Kind, tenure.Key)))
             {
@@ -352,7 +352,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
                 state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Returned);
                 break;
             case HandlerAction.CompleteWithError:
-                var error = handling.IsFaulted ? CommandText.ErrorOf(handling.Exception!) : CommandText.Cancelled;
+                var error = handling.IsFaulted ? CommandText.ErrorOf(handling.Exception) : CommandText.Cancelled;
                 logger.LogWarning(handling.Exception, "{Kind}/{Key}: the handler of command {Id} threw; the command completes with its error.", tenure.Kind, tenure.Key, row.Id);
                 state.Outcome = new CommandOutcome(default, error);
                 state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Faulted);

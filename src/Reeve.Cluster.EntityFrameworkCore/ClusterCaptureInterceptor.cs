@@ -200,7 +200,7 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
                 + "or append with IChangeLog.Append. Nothing was written.");
         }
 
-        efTransactions.Holds(transaction!, taker.Scope.UnlessEnded());
+        efTransactions.Holds(transaction, taker.Scope.UnlessEnded());
     }
 
     private IClusterScopeWriter? ScopeForSave(DbContext context, DbTransaction transaction, IClusterScopeWriter? ambient)
@@ -542,7 +542,7 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         return false;
     }
 
-    private Pair? Drop(DbContext? context, DbTransaction transaction, Guid id)
+    private void Drop(DbContext? context, DbTransaction transaction, Guid id)
     {
         Pair? pair = null;
         lock (gate)
@@ -561,8 +561,6 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         {
             efTransactions.Ended(transaction);
         }
-
-        return pair;
     }
 
     private List<Pair> EndAll(DbTransaction transaction)
@@ -646,7 +644,7 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         private const string ListenerName = "Microsoft.EntityFrameworkCore";
 
         private readonly ClusterCaptureInterceptor owner;
-        private readonly object feedGate = new();
+        private readonly Lock feedGate = new();
         private readonly List<IDisposable> subscriptions = [];
         private IDisposable? all;
         private bool disposed;

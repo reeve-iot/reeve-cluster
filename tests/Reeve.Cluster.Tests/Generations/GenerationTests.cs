@@ -391,14 +391,14 @@ public sealed class GenerationTests
                 Assert.Equal(LogActions.TryActivate, e.Action);
                 Assert.Equal("b", e.State!["type"]);
                 Assert.Equal(1L, e.State["stateGeneration"]);
-                Assert.Equal(true, e.State["activated"]);
+                Assert.True(Assert.IsType<bool>(e.State["activated"]));
             },
             e =>
             {
                 Assert.Equal(LogActions.TryActivate, e.Action);
                 Assert.Equal("a", e.State!["type"]);
                 Assert.Equal(1L, e.State["stateGeneration"]);
-                Assert.Equal(false, e.State["activated"]);
+                Assert.False(Assert.IsType<bool>(e.State["activated"]));
             });
         Assert.Equal(2, second.Head);
     }

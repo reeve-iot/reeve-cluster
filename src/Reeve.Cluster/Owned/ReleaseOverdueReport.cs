@@ -8,7 +8,7 @@ internal sealed partial class ReleaseOverdueReport(ILogger<ReleaseOverdueReport>
 {
     public const string SectionName = "releases";
 
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<(string Kind, string Key, long Token), OverdueRelease> counted = [];
     private bool disposed;
     private volatile Snapshot? last;

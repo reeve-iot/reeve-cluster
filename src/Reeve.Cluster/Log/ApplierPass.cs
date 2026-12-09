@@ -440,13 +440,7 @@ internal sealed class ApplierPass
 
     private async Task ObserveReturnAsync(ApplierAttempt attempt, Task<ReconcileResult> reconciling)
     {
-        try
-        {
-            await reconciling.ConfigureAwait(false);
-        }
-        catch
-        {
-        }
+        await ((Task)reconciling).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         lock (Store.Gate)
         {

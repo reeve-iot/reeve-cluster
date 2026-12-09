@@ -107,7 +107,7 @@ public sealed class CallbackIsolationTests
 
             Assert.True(thrown is null, $"RunAttemptAsync faulted with {thrown?.GetType().Name}: {thrown?.Message}");
             Assert.Equal(AttemptOutcomeKind.TimedOut, outcome!.Kind);
-            Assert.Single(store.Unreturned);
+            Assert.Single(store.UnreturnedSnapshot());
         }
         finally
         {
@@ -247,7 +247,7 @@ public sealed class CallbackIsolationTests
         });
         pass.Abandon();
 
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]

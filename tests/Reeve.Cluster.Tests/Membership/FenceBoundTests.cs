@@ -39,7 +39,7 @@ public sealed class FenceBoundTests
 
         time.Advance(TimeSpan.FromTicks(1));
         await rig.AwaitPhase(ReplicaPhase.Fenced);
-        Assert.Equal(false, Assert.Single(rig.StepEvents(3)).State!["released"]);
+        Assert.False(Assert.IsType<bool>(Assert.Single(rig.StepEvents(3)).State!["released"]));
     });
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class FenceBoundTests
 
         Assert.Equal([1, 2, 3, 4, 5, 6], rig.Steps());
         Assert.True(applier.Started.IsCompleted, "step 6's participant did not run");
-        Assert.Equal(false, Assert.Single(rig.StepEvents(3)).State!["released"]);
+        Assert.False(Assert.IsType<bool>(Assert.Single(rig.StepEvents(3)).State!["released"]));
         Assert.Single(store.Records);
     });
 
@@ -174,7 +174,7 @@ public sealed class FenceBoundTests
         clock.Advance(S(2) + TimeSpan.FromTicks(1));
         await rig.AwaitPhase(ReplicaPhase.Fenced);
 
-        Assert.Equal(false, Assert.Single(rig.StepEvents(3)).State!["released"]);
+        Assert.False(Assert.IsType<bool>(Assert.Single(rig.StepEvents(3)).State!["released"]));
     });
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class FenceBoundTests
 
         await store.RecordCancelled.WaitAsync(Wait);
         await rig.AwaitPhase(ReplicaPhase.Fenced);
-        Assert.Equal(false, Assert.Single(rig.StepEvents(5)).State!["recorded"]);
+        Assert.False(Assert.IsType<bool>(Assert.Single(rig.StepEvents(5)).State!["recorded"]));
         await store.NextRead();
         Assert.Empty(store.Records);
         Assert.Equal(1, store.RecordCalls);

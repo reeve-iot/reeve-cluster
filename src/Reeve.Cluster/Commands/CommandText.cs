@@ -40,7 +40,8 @@ internal static class CommandText
 
         var text = new StringBuilder(Math.Min(message.Length, MaxErrorLength));
         var limit = message.Length > MaxErrorLength ? MaxErrorLength - 1 : MaxErrorLength;
-        for (var i = 0; i < message.Length; i++)
+        var i = 0;
+        while (i < message.Length)
         {
             var c = message[i];
             if (char.IsHighSurrogate(c) && i + 1 < message.Length && char.IsLowSurrogate(message[i + 1]))
@@ -50,7 +51,8 @@ internal static class CommandText
                     break;
                 }
 
-                text.Append(c).Append(message[++i]);
+                text.Append(c).Append(message[i + 1]);
+                i += 2;
                 continue;
             }
 
@@ -60,6 +62,7 @@ internal static class CommandText
             }
 
             text.Append(c == '\0' || char.IsSurrogate(c) ? Replacement : c);
+            i++;
         }
 
         if (message.Length > MaxErrorLength)
@@ -73,7 +76,8 @@ internal static class CommandText
     public static bool IsStorable(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        for (var i = 0; i < value.Length; i++)
+        var i = 0;
+        while (i < value.Length)
         {
             var c = value[i];
             if (c == '\0')
@@ -83,11 +87,15 @@ internal static class CommandText
 
             if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
             {
-                i++;
+                i += 2;
             }
             else if (char.IsSurrogate(c))
             {
                 return false;
+            }
+            else
+            {
+                i++;
             }
         }
 

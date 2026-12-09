@@ -4,7 +4,7 @@ namespace Reeve.Cluster.Log;
 
 internal sealed class EfTransactions
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<DbTransaction, List<IClusterScopeWriter>> open = new(ReferenceEqualityComparer.Instance);
 
     public void Began(DbTransaction transaction)

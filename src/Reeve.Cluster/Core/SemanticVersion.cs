@@ -1,6 +1,6 @@
 namespace Reeve.Cluster.Core;
 
-internal sealed class SemanticVersion : IComparable<SemanticVersion>
+internal sealed class SemanticVersion
 {
     private readonly string text;
     private readonly string[] core;
