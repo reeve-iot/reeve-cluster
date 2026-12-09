@@ -1,2 +1,1 @@
 #nullable enable
-const Microsoft.AspNetCore.Builder.ReeveClusterStatusEndpoint.Unprotected = "status_endpoint_unprotected" -> string!

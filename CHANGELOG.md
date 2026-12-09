@@ -5,7 +5,7 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
-## Unreleased
+## 1.2.0 - 2026-12-09
 
 ### Added
 
@@ -31,6 +31,7 @@ major change.
 - **Behavior change:** a bulk command in a context with the capture whose SQL the guard did not tag, for example one
   compiled while an interceptor removed the guard's tag, is refused with `InvalidOperationException` and writes
   nothing. Before, it ran unchecked.
+- `Reeve.Cluster.Redis` depends on StackExchange.Redis 3.5.0 or newer (was 3.4.35).
 
 ## 1.1.0 - 2026-11-30
 

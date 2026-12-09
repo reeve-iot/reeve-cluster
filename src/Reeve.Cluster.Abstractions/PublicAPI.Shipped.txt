@@ -1075,3 +1075,4 @@ override Reeve.Cluster.SlotHolder.GetHashCode() -> int
 override Reeve.Cluster.SlotHolder.ToString() -> string!
 static Reeve.Cluster.SlotHolder.operator !=(Reeve.Cluster.SlotHolder? left, Reeve.Cluster.SlotHolder? right) -> bool
 static Reeve.Cluster.SlotHolder.operator ==(Reeve.Cluster.SlotHolder? left, Reeve.Cluster.SlotHolder? right) -> bool
+Reeve.Cluster.ClusterConfigurationReason.RedisOptionsInvalid = 17 -> Reeve.Cluster.ClusterConfigurationReason
