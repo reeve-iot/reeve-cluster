@@ -5,6 +5,12 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## 1.2.2 - 2026-12-09
+
+### Changed
+
+- The remaining Sonar clean-up changes neither behaviour nor public API.
+
 ## 1.2.1 - 2026-12-09
 
 ### Changed
