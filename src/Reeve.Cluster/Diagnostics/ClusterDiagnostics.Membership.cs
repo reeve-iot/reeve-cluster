@@ -7,12 +7,13 @@ namespace Reeve.Cluster;
 /// <summary>The instruments of leased membership.</summary>
 public static partial class ClusterDiagnostics
 {
+    private const string PhaseKey = "phase";
     private static readonly ConditionalWeakTable<LocalPhaseGate, object?> Gates = new();
     private static readonly KeyValuePair<string, object?>[][] PhaseTags =
     [
-        [new("phase", "starting")], [new("phase", "loading")], [new("phase", "catching_up")],
-        [new("phase", "activated")], [new("phase", "serving")], [new("phase", "fencing")],
-        [new("phase", "fenced")], [new("phase", "draining")], [new("phase", "exited")],
+        [new(PhaseKey, "starting")], [new(PhaseKey, "loading")], [new(PhaseKey, "catching_up")],
+        [new(PhaseKey, "activated")], [new(PhaseKey, "serving")], [new(PhaseKey, "fencing")],
+        [new(PhaseKey, "fenced")], [new(PhaseKey, "draining")], [new(PhaseKey, "exited")],
     ];
 
     internal static void TrackPhase(LocalPhaseGate gate) => Gates.Add(gate, null);

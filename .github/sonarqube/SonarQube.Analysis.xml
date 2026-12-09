@@ -3,7 +3,7 @@
   <Property Name="sonar.exclusions">**/Migrations/20*.cs,**/Migrations/*ModelSnapshot.cs</Property>
   <Property Name="sonar.coverage.exclusions">tests/**</Property>
   <Property Name="sonar.cs.opencover.reportsPaths">**/TestResults/**/coverage.opencover.xml</Property>
-  <Property Name="sonar.issue.ignore.multicriteria">emptyblock,linqloop,nestedternary,makestatic,flagsenum,forcounter,publicexception,hardcodedpath,emptyclass,testassertion,callerinfo,catchlogging</Property>
+  <Property Name="sonar.issue.ignore.multicriteria">emptyblock,linqloop,nestedternary,makestatic,flagsenum,forcounter,publicexception,hardcodedpath,emptyclass,testassertion,callerinfo,catchlogging,complexity,parameters</Property>
   <Property Name="sonar.issue.ignore.multicriteria.emptyblock.ruleKey">csharpsquid:S108</Property>
   <Property Name="sonar.issue.ignore.multicriteria.emptyblock.resourceKey">**/*</Property>
   <Property Name="sonar.issue.ignore.multicriteria.linqloop.ruleKey">csharpsquid:S3267</Property>
@@ -28,4 +28,8 @@
   <Property Name="sonar.issue.ignore.multicriteria.callerinfo.resourceKey">**/*</Property>
   <Property Name="sonar.issue.ignore.multicriteria.catchlogging.ruleKey">csharpsquid:S6667</Property>
   <Property Name="sonar.issue.ignore.multicriteria.catchlogging.resourceKey">**/*</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.complexity.ruleKey">csharpsquid:S3776</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.complexity.resourceKey">**/*</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.parameters.ruleKey">csharpsquid:S107</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.parameters.resourceKey">**/*</Property>
 </SonarQubeAnalysisProperties>

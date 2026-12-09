@@ -10,6 +10,8 @@ namespace Reeve.Cluster.Log;
 
 internal static class TransactionTimeout
 {
+    private const string UnknownOutcome = "unknown";
+
     public static NpgsqlBatchCommand Statement(int milliseconds)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(milliseconds, 1);
@@ -52,13 +54,13 @@ internal static class TransactionTimeout
             }
             catch (Exception e) when (FencedTransactions.IsUnknown(e, cancellationToken, started, timeout, connection))
             {
-                outcome = "unknown";
+                outcome = UnknownOutcome;
                 throw;
             }
 
             if (FencedTransactions.IsUnknown(null, cancellationToken, started, timeout, connection))
             {
-                outcome = "unknown";
+                outcome = UnknownOutcome;
                 cancellationToken.ThrowIfCancellationRequested();
                 throw new OperationCanceledException("The commit outcome is unknown.");
             }
@@ -82,12 +84,12 @@ internal static class TransactionTimeout
         }
         catch (OperationCanceledException)
         {
-            outcome = "unknown";
+            outcome = UnknownOutcome;
             throw;
         }
         catch (Exception e)
         {
-            outcome = FencedTransactions.IsUnknown(e, cancellationToken, started, connection?.CommandTimeout ?? 0, connection) ? "unknown" : "failed";
+            outcome = FencedTransactions.IsUnknown(e, cancellationToken, started, connection?.CommandTimeout ?? 0, connection) ? UnknownOutcome : "failed";
             throw;
         }
         finally

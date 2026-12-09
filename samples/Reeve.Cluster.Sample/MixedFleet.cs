@@ -10,6 +10,7 @@ namespace Reeve.Cluster.Sample;
 
 internal static class MixedFleet
 {
+    private const string RedisStore = "redis";
     public static readonly string[] PlacedKinds = ["mixed-single", "mixed-single-2", "mixed-single-3", "mixed-single-4", "mixed-single-5", "mixed-single-6"];
     public const string KeyedKind = "mixed-keyed";
 
@@ -60,7 +61,7 @@ internal static class MixedFleet
 
         group.MapPost("/claim/{store}/{key}", async (string store, string key, IClusterClaims pg, IRedisClaims redis, CancellationToken cancellationToken) =>
         {
-            var result = store == "redis"
+            var result = store == RedisStore
                 ? await redis.ClaimAsync(key, TimeSpan.FromMinutes(5), cancellationToken)
                 : await pg.ClaimAsync(key, TimeSpan.FromMinutes(5), cancellationToken);
             return Results.Ok(result switch
@@ -72,11 +73,11 @@ internal static class MixedFleet
         });
 
         group.MapDelete("/claim/{store}/{key}/{token:guid}", async (string store, string key, Guid token, IClusterClaims pg, IRedisClaims redis, CancellationToken cancellationToken) =>
-            Results.Ok(new { released = store == "redis" ? await redis.ReleaseAsync(key, token, cancellationToken) : await pg.ReleaseAsync(key, token, cancellationToken) }));
+            Results.Ok(new { released = store == RedisStore ? await redis.ReleaseAsync(key, token, cancellationToken) : await pg.ReleaseAsync(key, token, cancellationToken) }));
 
         group.MapPost("/slot/{store}/{key}/{id}/{limit:int}", async (string store, string key, string id, int limit, IClusterSlots pg, IRedisSlots redis, CancellationToken cancellationToken) =>
         {
-            var result = store == "redis"
+            var result = store == RedisStore
                 ? await redis.AcquireAsync(key, id, limit, TimeSpan.FromMinutes(5), cancellationToken)
                 : await pg.AcquireAsync(key, id, limit, TimeSpan.FromMinutes(5), cancellationToken);
             return Results.Ok(result switch
@@ -87,7 +88,7 @@ internal static class MixedFleet
         });
 
         group.MapDelete("/slot/{store}/{key}/{id}/{token:guid}", async (string store, string key, string id, Guid token, IClusterSlots pg, IRedisSlots redis, CancellationToken cancellationToken) =>
-            Results.Ok(new { released = store == "redis" ? await redis.ReleaseAsync(key, id, token, cancellationToken) : await pg.ReleaseAsync(key, id, token, cancellationToken) }));
+            Results.Ok(new { released = store == RedisStore ? await redis.ReleaseAsync(key, id, token, cancellationToken) : await pg.ReleaseAsync(key, id, token, cancellationToken) }));
 
         group.MapPost("/gate/require/{version}", async (string version, IClusterVersionGate gate, CancellationToken cancellationToken) =>
             Results.Ok(new { raised = await gate.RequireVersionAsync(version, cancellationToken) }));

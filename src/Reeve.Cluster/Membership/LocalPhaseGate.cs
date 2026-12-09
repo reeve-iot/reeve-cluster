@@ -9,6 +9,7 @@ internal readonly record struct RenewalTarget(long Epoch, long Timeline);
 
 internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 {
+    private const string EpochKey = "epoch";
     private const long NoFenceStart = long.MinValue;
     private const long NoServingEpoch = long.MinValue;
 
@@ -327,7 +328,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
             currentFence = null;
             fenceStartReached = false;
             SetDeadlineLocked(LeaseClock.AdvanceDeadline(null, t0, timing));
-            events.Emit(new ModelEvent(MembershipActions.Join, new Dictionary<string, object?> { ["epoch"] = joinedEpoch, ["timeline"] = timeline }));
+            events.Emit(new ModelEvent(MembershipActions.Join, new Dictionary<string, object?> { [EpochKey] = joinedEpoch, ["timeline"] = timeline }));
             SetPhaseLocked(cell.To);
             ArmFenceTimerLocked();
             return true;
@@ -385,7 +386,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
             if (cell.ModelAction == MembershipActions.Rejoin)
             {
-                events.Emit(new ModelEvent(MembershipActions.Rejoin, new Dictionary<string, object?> { ["epoch"] = epoch, ["exit"] = cell.To == ReplicaPhase.Exited }));
+                events.Emit(new ModelEvent(MembershipActions.Rejoin, new Dictionary<string, object?> { [EpochKey] = epoch, ["exit"] = cell.To == ReplicaPhase.Exited }));
                 var exits = cell.To == ReplicaPhase.Exited;
                 ClusterDiagnostics.Rejoins.Add(1, new KeyValuePair<string, object?>("decision", exits ? ClusterDiagnostics.DecisionHigherEpoch : ClusterDiagnostics.DecisionRejoin));
                 if (!exits)
@@ -396,18 +397,18 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
             if (cell.ModelAction is MembershipActions.Activate or MembershipActions.EnterServing)
             {
-                var data = new Dictionary<string, object?>(payload ?? new Dictionary<string, object?>()) { ["epoch"] = epoch };
+                var data = new Dictionary<string, object?>(payload ?? new Dictionary<string, object?>()) { [EpochKey] = epoch };
                 events.Emit(new ModelEvent(cell.ModelAction, data));
             }
 
             if (cell.ModelAction == MembershipActions.Drain1)
             {
-                events.Emit(new ModelEvent(MembershipActions.Drain1, new Dictionary<string, object?> { ["epoch"] = epoch }));
+                events.Emit(new ModelEvent(MembershipActions.Drain1, new Dictionary<string, object?> { [EpochKey] = epoch }));
             }
 
             if (cell.ModelAction == LogActions.LoadDone)
             {
-                events.Emit(new ModelEvent(LogActions.LoadDone, new Dictionary<string, object?> { ["epoch"] = epoch }));
+                events.Emit(new ModelEvent(LogActions.LoadDone, new Dictionary<string, object?> { [EpochKey] = epoch }));
             }
 
             if (cell.To == ReplicaPhase.Starting)
@@ -434,10 +435,10 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
             var cell = MemberStateMachine.Decide(current, exitAfterFence ? MemberTrigger.FenceCompletedToExit : MemberTrigger.FenceCompleted);
 
-            events.Emit(new ModelEvent(MembershipActions.FStep, new Dictionary<string, object?> { ["k"] = 6, ["epoch"] = epoch }));
+            events.Emit(new ModelEvent(MembershipActions.FStep, new Dictionary<string, object?> { ["k"] = 6, [EpochKey] = epoch }));
             if (cell.To == ReplicaPhase.Exited && FenceTriggerPolicy.ExitAction(exitCauses) is { } exit)
             {
-                events.Emit(new ModelEvent(exit, new Dictionary<string, object?> { ["epoch"] = epoch }));
+                events.Emit(new ModelEvent(exit, new Dictionary<string, object?> { [EpochKey] = epoch }));
             }
 
             SetPhaseLocked(cell.To);
@@ -457,7 +458,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
             drainStep4Passed = true;
             drainRowWriteStarted = true;
-            events.Emit(new ModelEvent(cell.ModelAction!, new Dictionary<string, object?> { ["epoch"] = epoch }));
+            events.Emit(new ModelEvent(cell.ModelAction!, new Dictionary<string, object?> { [EpochKey] = epoch }));
 
             Interlocked.Exchange(ref fenceStartTicks, NoFenceStart);
             DisarmFenceTimerLocked();
@@ -535,15 +536,15 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
             {
                 case RenewalVerdict.DeadlineAdvanced:
                     SetDeadlineLocked(resolution.Deadline);
-                    events.Emit(new ModelEvent(MembershipActions.RenewAnswer, new Dictionary<string, object?> { ["epoch"] = attempt.Epoch, ["res"] = "one" }));
+                    events.Emit(new ModelEvent(MembershipActions.RenewAnswer, new Dictionary<string, object?> { [EpochKey] = attempt.Epoch, ["res"] = "one" }));
                     ArmFenceTimerLocked();
                     break;
                 case RenewalVerdict.FenceZeroRow:
-                    events.Emit(new ModelEvent(MembershipActions.RenewZeroL, new Dictionary<string, object?> { ["epoch"] = attempt.Epoch, ["res"] = "zero" }));
+                    events.Emit(new ModelEvent(MembershipActions.RenewZeroL, new Dictionary<string, object?> { [EpochKey] = attempt.Epoch, ["res"] = "zero" }));
                     RequestFenceLocked(new FenceRequest(FenceTrigger.ZeroRowRenewal, "a renewal answered with zero rows"), triggerEventEmitted: true);
                     break;
                 case RenewalVerdict.FenceOtherTimeline:
-                    events.Emit(new ModelEvent(MembershipActions.RenewAnswer, new Dictionary<string, object?> { ["epoch"] = attempt.Epoch, ["res"] = "other" }));
+                    events.Emit(new ModelEvent(MembershipActions.RenewAnswer, new Dictionary<string, object?> { [EpochKey] = attempt.Epoch, ["res"] = "other" }));
                     RequestFenceLocked(new FenceRequest(FenceTrigger.Timeline, "a renewal answered on another timeline than the join's"), triggerEventEmitted: true);
                     break;
             }
@@ -602,7 +603,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
                 currentFence = new FenceRun(epoch ?? 0, request, current, cell.Effects, now, joinedAt is { } joined ? now - joined : TimeSpan.Zero);
                 if (!triggerEventEmitted && TriggerAction(request.Trigger, cell) is { } action)
                 {
-                    events.Emit(new ModelEvent(action, new Dictionary<string, object?> { ["epoch"] = epoch, ["from"] = current.ToString() }));
+                    events.Emit(new ModelEvent(action, new Dictionary<string, object?> { [EpochKey] = epoch, ["from"] = current.ToString() }));
                 }
 
                 Interlocked.Exchange(ref fenceStartTicks, NoFenceStart);
@@ -625,7 +626,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
                 if (cell.ModelAction is { } exitAction)
                 {
-                    events.Emit(new ModelEvent(exitAction, new Dictionary<string, object?> { ["epoch"] = epoch, ["from"] = current.ToString() }));
+                    events.Emit(new ModelEvent(exitAction, new Dictionary<string, object?> { [EpochKey] = epoch, ["from"] = current.ToString() }));
                 }
 
                 logger.LogCritical("{Trigger} in {Phase} ({Detail}): the process exits.", request.Trigger, current, request.Detail);
@@ -775,7 +776,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
         if (!fenceStartReached && epoch is { } e)
         {
             fenceStartReached = true;
-            events.Emit(new ModelEvent(MembershipActions.ReachFS, new Dictionary<string, object?> { ["epoch"] = e }));
+            events.Emit(new ModelEvent(MembershipActions.ReachFS, new Dictionary<string, object?> { [EpochKey] = e }));
         }
     }
 

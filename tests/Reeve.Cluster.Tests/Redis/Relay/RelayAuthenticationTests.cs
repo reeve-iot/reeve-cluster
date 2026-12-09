@@ -71,10 +71,11 @@ public sealed class RelayAuthenticationTests
     public async Task A_request_sealed_with_another_key_runs_no_handler()
     {
         var inbound = ReservingInbound.Echoing();
-        await using var rig = new RelayRig(inbound, targetGuards: Keyed(), callerGuards: Keyed(OtherKey));
+        var clock = new FakeTimeProvider();
+        await using var rig = new RelayRig(inbound, time: clock, targetGuards: Keyed(), callerGuards: Keyed(OtherKey));
         await rig.StartAsync();
 
-        var outcome = await rig.AskTargetAsync(timeout: TimeSpan.FromSeconds(1));
+        var outcome = await rig.AskUntilTheWindowEndsAsync(clock, targetSettled: () => rig.Wire.Commands.Contains("Publish"));
 
         Assert.Equal(DeliveryKind.NotTaken, outcome.Kind);
         Assert.Equal(0, inbound.Started);
@@ -251,14 +252,15 @@ public sealed class RelayAuthenticationTests
     {
         var release = new TaskCompletionSource<AskAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         var inbound = ReservingInbound.Handling((_, _) => release.Task);
-        await using var rig = new RelayRig(inbound, targetGuards: Unkeyed(concurrency: 1));
+        var clock = new FakeTimeProvider();
+        await using var rig = new RelayRig(inbound, time: clock, targetGuards: Unkeyed(concurrency: 1));
         await rig.StartAsync();
 
-        var first = rig.AskTargetAsync(timeout: TimeSpan.FromSeconds(10));
+        var first = rig.AskTargetAsync(timeout: RelayRig.Patience);
         await RelayRig.SettledAsync(() => inbound.Started == 1);
         Assert.Equal(1, rig.Target.InFlight);
 
-        var second = await rig.AskTargetAsync(timeout: TimeSpan.FromSeconds(1));
+        var second = await rig.AskUntilTheWindowEndsAsync(clock, targetSettled: () => rig.Wire.Commands.Count(c => c == "Publish") == 2);
         release.TrySetResult(new AskAnswer(AskAnswerKind.Response, new byte[] { 1 }, null));
 
         Assert.Equal(DeliveryKind.NotTaken, second.Kind);
