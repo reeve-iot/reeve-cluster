@@ -6,6 +6,7 @@ namespace Reeve.Cluster.AspNetCore;
 
 internal static class HttpDiagnostics
 {
+    private const string RequestUnit = "{request}";
     internal const string AdmissionRefusalsName = "reeve_cluster.admission.refusals";
     internal const string WriteRefusedName = "reeve_cluster.write_refused";
     internal const string WriteUnconfirmedName = "reeve_cluster.write_unconfirmed";
@@ -27,11 +28,11 @@ internal static class HttpDiagnostics
         }
     }
 
-    internal static readonly ObservableGauge<int> DrainAwaitedRequests = ClusterDiagnostics.Meter.CreateObservableGauge<int>(DrainAwaitedRequestsName, ObserveAwaitedRequests, "{request}", "Requests drain step 4 still waits for.");
+    internal static readonly ObservableGauge<int> DrainAwaitedRequests = ClusterDiagnostics.Meter.CreateObservableGauge<int>(DrainAwaitedRequestsName, ObserveAwaitedRequests, RequestUnit, "Requests drain step 4 still waits for.");
 
-    internal static readonly Counter<long> AdmissionRefusals = ClusterDiagnostics.Meter.CreateCounter<long>(AdmissionRefusalsName, "{request}", "Requests refused at admission.");
+    internal static readonly Counter<long> AdmissionRefusals = ClusterDiagnostics.Meter.CreateCounter<long>(AdmissionRefusalsName, RequestUnit, "Requests refused at admission.");
 
-    internal static readonly Counter<long> WriteRefused = ClusterDiagnostics.Meter.CreateCounter<long>(WriteRefusedName, "{request}", "Requests and invocations answered write_refused.");
+    internal static readonly Counter<long> WriteRefused = ClusterDiagnostics.Meter.CreateCounter<long>(WriteRefusedName, RequestUnit, "Requests and invocations answered write_refused.");
 
-    internal static readonly Counter<long> WriteUnconfirmed = ClusterDiagnostics.Meter.CreateCounter<long>(WriteUnconfirmedName, "{request}", "Requests and invocations answered write_unconfirmed.");
+    internal static readonly Counter<long> WriteUnconfirmed = ClusterDiagnostics.Meter.CreateCounter<long>(WriteUnconfirmedName, RequestUnit, "Requests and invocations answered write_unconfirmed.");
 }
