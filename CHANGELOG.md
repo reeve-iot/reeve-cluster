@@ -5,6 +5,14 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## 1.2.1 - 2026-12-09
+
+### Changed
+
+- Internal clean-up for the Sonar way comprehensive profile: lock fields use `System.Threading.Lock`, a late
+  reconcile is awaited without an empty `catch`, and command text is walked with explicit indexes. Behaviour and the
+  public API are unchanged.
+
 ## 1.2.0 - 2026-12-09
 
 ### Changed
