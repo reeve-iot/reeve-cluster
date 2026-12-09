@@ -100,19 +100,6 @@ public sealed class ScopeGuardStartupTests
         await Start(services => services.AddPooledDbContextFactory<UnmappedContext>(o => o.UseNpgsql("Host=unused")));
     }
 
-    [Fact]
-    public async Task Options_registered_without_their_context_are_refused_and_with_capture_start()
-    {
-        var refusal = await Assert.ThrowsAsync<ClusterConfigurationException>(() => Start(services =>
-            services.AddSingleton(new DbContextOptionsBuilder<UnmappedContext>().UseNpgsql("Host=unused").Options)));
-        Assert.Equal(ClusterConfigurationReason.ContextWithoutCapture, refusal.Reason);
-        Assert.Contains(nameof(UnmappedContext), refusal.Message);
-        Assert.Contains("AddDbContext", refusal.Message);
-
-        await Start(services => services.AddSingleton(sp =>
-            (DbContextOptions<UnmappedContext>)new DbContextOptionsBuilder<UnmappedContext>().UseNpgsql("Host=unused").UseReeveClusterCapture(sp).Options));
-    }
-
     private static async Task Start(Action<IServiceCollection> configure)
     {
         var builder = Host.CreateApplicationBuilder();

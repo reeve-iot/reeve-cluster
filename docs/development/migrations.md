@@ -1,24 +1,16 @@
 # Migrations
 
-The schema `reeve_cluster` is defined by EF Core migrations of `ClusterMigrationsDbContext`, in
-`src/Reeve.Cluster/Migrations/`. The context is internal, is never registered in dependency injection and is used only
-at design time. At run time the runner applies the SQL that EF Core's migrator generates for those migrations, which
-ships in `ClusterMigrationScripts.cs`, through Npgsql, so it runs trimmed and under NativeAOT. The library reads and
-writes the schema with raw Npgsql, and EF Core is used only in namespace `Reeve.Cluster.Migrations` (analyzer rule
-RC0007 enforces it), so nothing a host registers can change the schema.
+The schema `reeve_cluster` is created by EF Core migrations of `ClusterMigrationsDbContext`, in
+`src/Reeve.Cluster/Migrations/`. The context is internal, is never registered in dependency injection and is never
+queried. The library reads and writes the schema with raw Npgsql, and EF Core is used only in namespace
+`Reeve.Cluster.Migrations` (analyzer rule RC0007 enforces it), so nothing a host registers can change the schema.
 
 Operators run the migrations as described in [Upgrading](../operations/upgrading.md). This page is for changing them.
 
 ## How the runner works
 
-`ClusterMigrationRunner` connects with `ClusterMigrationOptions.ConnectionString` and applies the migrations of
-`ClusterMigrationScripts` whose ids the history does not hold, the way EF Core's migrator does:
-
-- It creates the history table if it is missing, in a transaction of its own, with the script EF Core generates.
-- Each pending migration runs in one transaction that first locks the history table `ACCESS EXCLUSIVE`, then runs the
-  migration's statements and inserts its history row, stamped with the EF Core version that generated the script.
-- Ids are compared case-insensitively, as EF Core does, so a database that EF Core or this runner migrated has nothing
-  pending for the other.
+`ClusterMigrationRunner` builds the context from `ClusterMigrationOptions.ConnectionString` and applies the pending
+migrations.
 
 - The history is kept in `reeve_cluster."__ClusterMigrationsHistory"`, so a host's `__EFMigrationsHistory` is untouched.
 - Runners that start together migrate one at a time. The runner takes a transaction-scoped advisory lock (key
@@ -30,7 +22,7 @@ Operators run the migrations as described in [Upgrading](../operations/upgrading
   for the synchronous standby and a cancelled commit has an unknown outcome. Every other statement keeps the
   connection string's `Command Timeout`, and a cancel of one of those fails the run before the migration in progress
   commits.
-- A run with a pending migration runs `CREATE TABLE IF NOT EXISTS` on the history table, so the role needs `CREATE` on
+- EF Core's `MigrateAsync` always runs `CREATE TABLE IF NOT EXISTS` on its history table, so the role needs `CREATE` on
   the schema, and on the database for the schema's first creation.
 - Nothing is written on a server older than PostgreSQL 18.
 - `ClusterInitialBaseline` is the whole baseline schema. Tables, keys, checks, indexes and sequences come from the
@@ -62,18 +54,7 @@ Then:
   restart. No index is built `CONCURRENTLY` (analyzer rules RC0005 and RC0006 ban it and `IsCreatedConcurrently`, and each
   migration is one transaction). The `owned_token` sequence is drawn only through `reeve_cluster.draw_token()`
   (rule RC0002).
-- Regenerate the runner's scripts from the repository root:
-
-  ```bash
-  dotnet run --project tools/MigrationScripts
-  ```
-
-  The tool asks EF Core's migrations SQL generator and history repository for each migration's commands and writes
-  `src/Reeve.Cluster/Migrations/ClusterMigrationScripts.cs`. It refuses a migration with a command EF Core runs outside
-  a transaction. Do not edit the generated file by hand.
-- `Unit.Migrations.ClusterMigrationsModelTests` fails when the model has a change no migration covers, and
-  `Unit.Migrations.ClusterMigrationScriptsTests` fails when the shipped scripts differ from what EF Core generates.
-  `Int.Migrations.EfBaselineSchemaTests` checks that the runner and EF Core's migrator build the same schema and history.
+- `Unit.Migrations.ClusterMigrationsModelTests` fails when the model has a change no migration covers.
 
 ## Rules
 

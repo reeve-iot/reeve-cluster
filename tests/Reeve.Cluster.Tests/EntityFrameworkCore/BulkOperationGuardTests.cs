@@ -136,8 +136,7 @@ public sealed class BulkOperationGuardTests
 
         await CaptureUpdateAsync(db.Unmapped);
         var unmapped = RebuildWithEmptySetters(ExpressionRecorder.Instance.Expression!);
-        var passed = Assert.IsType<MethodCallExpression>(BulkOperationGuard.Instance.QueryCompilationStarting(unmapped, ExpressionRecorder.Instance.EventData!), exactMatch: false);
-        Assert.Equal(unmapped.Method, passed.Method);
+        Assert.Same(unmapped, BulkOperationGuard.Instance.QueryCompilationStarting(unmapped, ExpressionRecorder.Instance.EventData!));
     }
 
     [Fact]

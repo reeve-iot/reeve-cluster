@@ -69,14 +69,10 @@ Pass the types to `ClusterPorts`, in the order they should run. A request reads 
 
 ### Start-up checks
 
-Before the replica joins the cluster, the host refuses a mapped aggregate type without a reconciler
-(`AggregateTypeWithoutReconciler`) and a context that cannot be built or has a mapped entity but no capture
-(`ContextWithoutCapture`). The check looks at every registered `DbContextOptions<TContext>` and builds the context
-from the container. Options without the capture whose context is not itself a service are refused too
-(`ContextWithoutCapture`): register the context with `AddDbContext`, `AddDbContextPool`, `AddDbContextFactory` or
-`AddPooledDbContextFactory`, or add the capture to its options. `ChangeTracker.CascadeDeleteTiming` and
-`DeleteOrphansTiming` must be `Immediate` or `Never`: with `OnSaveChanges`, EF Core deletes dependents after the
-capture has read the changes.
+Before the replica joins the cluster, the host refuses a mapped aggregate type
+without a reconciler (`AggregateTypeWithoutReconciler`) and a context that cannot be built or has a mapped entity but
+no capture (`ContextWithoutCapture`). `ChangeTracker.CascadeDeleteTiming` and `DeleteOrphansTiming` must be
+`Immediate` or `Never`: with `OnSaveChanges`, EF Core deletes dependents after the capture has read the changes.
 
 ## Saves and transactions
 
@@ -132,15 +128,6 @@ In a context with the capture, `ExecuteDelete` of a mapped type is refused. So i
 column, any column of an all-columns type, a key, or a column the guard cannot read. An update of only uncounted columns
 is allowed. If you append the affected aggregates yourself, tag the query with `.AppendedToChangeLog()` to pass.
 
-The guard runs when EF Core compiles the query, and tags the SQL of a query it passed. A bulk command that runs in a
-context with the capture but carries neither that tag nor `.AppendedToChangeLog()` was compiled without the guard, and
-is refused before it reaches the database (`InvalidOperationException`, nothing written).
-
-With [precompiled queries](https://learn.microsoft.com/ef/core/performance/nativeaot-and-precompiled-queries), EF Core
-compiles at build time with the services of your design-time host, so the guard runs in your build: a refused bulk
-operation fails the build with the guard's message. Give the design-time context the capture, as at run time;
-otherwise its bulk queries compile untagged and are refused when they run.
-
 ## Fenced transactions for units
 
 A unit that owns a key writes through a transaction the database refuses once another replica owns it:
@@ -164,6 +151,7 @@ must use Npgsql, have no transaction and no retrying execution strategy.
 
 ## What it does not guarantee
 
-- Raw SQL that does not append, and a tagged bulk operation that does not append, change data without an entry. So
-  does an `ExecuteDelete` of an unmapped principal whose database cascade changes mapped dependents.
+- Raw SQL that does not append, a tagged bulk operation that does not append, and a bulk operation in an EF
+  precompiled query (which the guard never sees) change data without an entry. So does an `ExecuteDelete` of an
+  unmapped principal whose database cascade changes mapped dependents.
 - An unconfirmed write may have been committed.

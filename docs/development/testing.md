@@ -15,8 +15,6 @@ durable-command state machines, each primitive's fail-closed outcome) are unit t
 | `tests/Reeve.Cluster.Harness` | | The multi-replica harness (a library, not tests; see [The harness](#the-harness)) | |
 | `tests/Reeve.Cluster.Harness.Tests` | `Harness.` | Multi-replica histories with injected faults, schedule replays, the linearizability workload, mixed-version runs and the harness's self-tests (`Harness.SelfTests`) | Docker; Linux for process mode |
 | `tests/linearizability-checker` | | A Go program (Porcupine) that checks a recorded history, with fixtures in `testdata/` | Go |
-| `tests/Reeve.Cluster.AotConsumer` | | A NativeAOT application that uses every package with precompiled EF Core queries; [the AOT check](#the-aot-check) publishes and runs it | Docker, the NativeAOT toolchain |
-| `tests/Reeve.Cluster.AotConsumer.Unguarded` | | A context of the AOT consumer whose queries are precompiled without the capture | |
 
 ## Lanes
 
@@ -71,32 +69,6 @@ does not fail. It prints `HARNESS-DEGRADED: <test> <reason>` and appends the lin
 |---|---|
 | `tools/previous-release.sh` | Prints the releases a version must run beside in the mixed-version lane |
 | `tools/check-mixed-junit.sh <junit.xml>` | Fails unless every mixed-version test is in the file and none was skipped |
-| `tools/aot-check.sh` | Runs [the AOT check](#the-aot-check) |
-
-## The AOT check
-
-`tools/aot-check.sh` proves that the packages work in a NativeAOT application. It runs locally only, never in CI,
-because a NativeAOT publish is slow and needs the platform's native toolchain. Run it before a release that touches
-reflection, generics built at run time, the migrations or the EF Core integration:
-
-```bash
-tools/aot-check.sh
-```
-
-It starts a PostgreSQL 18 container and then:
-
-1. Publishes `tests/Reeve.Cluster.AotConsumer` with `PublishAot`, a compiled model and precompiled queries, and fails
-   on any trim or AOT warning raised in a `Reeve.Cluster` package. The warnings of EF Core, Npgsql and the consumer's
-   own `DbContext` constructors are counted, not failed.
-2. Runs the binary against the container. It migrates twice, starts a replica, saves through the capture, runs bulk
-   updates the guard passes, has an update precompiled without the guard refused when it runs, and has a mapped
-   context without the capture refused at start.
-3. Publishes the consumer again with an unmarked `ExecuteUpdate` of a counted column
-   (`AotConsumerUnmarkedBulk=true`, passed through the environment so that EF Core's precompiler sees it too) and
-   expects the build to fail with the bulk guard's refusal.
-
-`AOT_CHECK_RID` sets the runtime identifier (default `linux-x64`). The consumer projects are not in
-`Reeve.Cluster.slnx`, so the solution build does not publish them.
 
 ## The harness
 

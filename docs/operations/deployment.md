@@ -70,7 +70,7 @@ The probe reads the effective session values, so a setting on the role, the data
 
 | Role | Needs |
 |---|---|
-| Migrator (runs `IClusterMigrationRunner.MigrateAsync`) | `CREATE` on the database and on the `reeve_cluster` schema (the runner creates the history table `reeve_cluster."__ClusterMigrationsHistory"` if it is missing), and ownership of the tables a pending migration alters or drops. |
+| Migrator (runs `IClusterMigrationRunner.MigrateAsync`) | `CREATE` on the database and on the `reeve_cluster` schema (EF Core creates the history table `reeve_cluster."__ClusterMigrationsHistory"` if it is missing), and ownership of the tables a pending migration alters or drops. |
 | Runtime (the library's connection string) | DML on the tables of `reeve_cluster`, `USAGE` on its sequences, `EXECUTE` on its functions. No DDL. |
 
 No role needs `pg_read_all_stats`. The synchronous-replication check works with any role as long as
@@ -163,9 +163,11 @@ registrations, is in [../reference/registration.md](../reference/registration.md
 
 ### Trimming and NativeAOT
 
-Every package is marked `IsAotCompatible` and raises no trim or AOT warning of its own. `IClusterMigrationRunner`
-applies the migrations as SQL through Npgsql, so a NativeAOT process can migrate. Where a call still needs your help:
+`Reeve.Cluster.Abstractions`, `Reeve.Cluster`, `Reeve.Cluster.Redis` and `Reeve.Cluster.AspNetCore` are marked
+`IsAotCompatible`. A trimmed or NativeAOT application gets a warning where a call still needs reflection:
 
+- `IClusterMigrationRunner.MigrateAsync` runs EF Core migrations, which EF Core does not support under NativeAOT. Run
+  them from a JIT-compiled process, for example a migration job built from the same code without `PublishAot`.
 - The `ClusterPorts` constructor takes the reconciler types as a list, so the trimmer cannot see that the container
   creates them. Keep their public constructors, for example with `[DynamicDependency]`.
 - A status section value must be one of the types `StatusSection.Values` lists: `string`, `bool`, `int`, `long`,
@@ -174,19 +176,8 @@ applies the migrations as SQL through Npgsql, so a NativeAOT process can migrate
   `Dictionary<string, string>`. A section with another type is left out of the report with a logged warning.
 
 `Reeve.Cluster.AspNetCore` adds its JSON metadata to the application's `JsonOptions`, so its endpoints need nothing
-from your own `JsonSerializerContext`.
-
-EF Core's own NativeAOT support is experimental, and its warnings remain yours: your `DbContext` constructor, the
-compiled model and the precompiled queries come from your build
-([EF Core NativeAOT](https://learn.microsoft.com/ef/core/performance/nativeaot-and-precompiled-queries)).
-`Reeve.Cluster.EntityFrameworkCore` works with them:
-
-- The start check resolves each context that has registered `DbContextOptions<TContext>` from the container, so the
-  context must be a service (`AddDbContext`, `AddDbContextPool`, `AddDbContextFactory` or `AddPooledDbContextFactory`).
-- EF Core runs the bulk guard while it precompiles your queries, with the services of your design-time host. An
-  unmarked `ExecuteUpdate` or `ExecuteDelete` the guard refuses fails the build, so the design-time context must have
-  `UseReeveClusterCapture` too. A bulk command the guard never checked is refused when it runs
-  ([bulk operations](../guide/entity-framework-core.md#raw-sql-and-bulk-operations)).
+from your own `JsonSerializerContext`. `Reeve.Cluster.EntityFrameworkCore` is not AOT-compatible: EF Core itself needs
+unreferenced and dynamic code, and the package's start check constructs your `DbContext` types by reflection.
 
 ## Workload and ReplicaId
 

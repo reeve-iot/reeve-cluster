@@ -46,57 +46,6 @@ public sealed class EfBaselineSchemaTests : IClassFixture<PostgresFixture>
         Assert.Empty(await RowsAsync(connection, "SELECT 1 FROM pg_class WHERE relname = '__EFMigrationsHistory'"));
     }
 
-    [Fact]
-    public async Task The_runner_builds_the_schema_and_history_that_EF_Core_builds()
-    {
-        var byEf = await postgres.CreateDatabaseAsync();
-        var byRunner = await postgres.CreateDatabaseAsync();
-        await MigrateWithEfAsync(byEf);
-        await ClusterRunners.For(byRunner).MigrateAsync();
-
-        await using var ef = await OpenAsync(byEf);
-        await using var runner = await OpenAsync(byRunner);
-        foreach (var query in CatalogQueries)
-        {
-            var expected = await RowsAsync(ef, query);
-            Assert.NotEmpty(expected);
-            Assert.Equal(expected, await RowsAsync(runner, query));
-        }
-    }
-
-    [Fact]
-    public async Task A_database_EF_Core_migrated_has_nothing_pending_for_the_runner_and_the_reverse()
-    {
-        var byEf = await postgres.CreateDatabaseAsync();
-        var byRunner = await postgres.CreateDatabaseAsync();
-        await MigrateWithEfAsync(byEf);
-        await ClusterRunners.For(byRunner).MigrateAsync();
-
-        var rerun = await ClusterRunners.For(byEf).MigrateAsync();
-        await using var context = new ClusterMigrationsDbContext(ClusterMigrationsDesignTimeFactory.Options(byRunner));
-
-        Assert.Empty(rerun.AppliedMigrations);
-        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-    }
-
-    private static readonly string[] CatalogQueries =
-    [
-        """
-        SELECT c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' || coalesce(pg_get_expr(d.adbin, d.adrelid), '') || ' ' || a.attidentity::text
-        FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-        WHERE n.nspname = 'reeve_cluster' AND a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'v')
-        """,
-        "SELECT conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'reeve_cluster'::regnamespace",
-        "SELECT indexdef FROM pg_indexes WHERE schemaname = 'reeve_cluster'",
-        "SELECT sequencename || ' ' || start_value || ' ' || increment_by || ' ' || cache_size || ' ' || cycle FROM pg_sequences WHERE schemaname = 'reeve_cluster'",
-        "SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.pronamespace = 'reeve_cluster'::regnamespace",
-        "SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relnamespace = 'reeve_cluster'::regnamespace AND NOT t.tgisinternal",
-        "SELECT \"MigrationId\" || ' ' || \"ProductVersion\" FROM reeve_cluster.\"__ClusterMigrationsHistory\"",
-        "SELECT id || ' ' || protocol_floor || ' ' || coalesce(version_floor, '') || ' ' || horizon_seq FROM reeve_cluster.cluster",
-        "SELECT id || ' ' || acked_seq FROM reeve_cluster.change_ack",
-    ];
-
     private static async Task MigrateWithEfAsync(string connectionString)
     {
         await using var context = new ClusterMigrationsDbContext(ClusterMigrationsDesignTimeFactory.Options(connectionString));

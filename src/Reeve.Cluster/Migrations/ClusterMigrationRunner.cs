@@ -1,4 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -18,10 +23,6 @@ internal sealed partial class ClusterMigrationRunner : IClusterMigrationRunner
     private const int TcpKeepAliveCount = 3;
     private const int TcpUserTimeoutMilliseconds = 30_000;
     private const int ClientConnectionCheckMilliseconds = 10_000;
-    private const string History = "reeve_cluster.\"__ClusterMigrationsHistory\"";
-    private const string HistoryExistsSql = "SELECT pg_catalog.to_regclass('" + History + "') IS NOT NULL";
-    private const string HistorySql = "SELECT \"MigrationId\" FROM " + History + " ORDER BY \"MigrationId\"";
-    private const string LockHistorySql = "LOCK TABLE " + History + " IN ACCESS EXCLUSIVE MODE";
     private static readonly string ServerKeepAliveSql = string.Create(CultureInfo.InvariantCulture, $"SET tcp_keepalives_idle = {TcpKeepAliveIdleSeconds}; SET tcp_keepalives_interval = {TcpKeepAliveIntervalSeconds}; SET tcp_keepalives_count = {TcpKeepAliveCount}; SET tcp_user_timeout = {TcpUserTimeoutMilliseconds}; SET client_connection_check_interval = {ClientConnectionCheckMilliseconds}");
 
     private readonly IOptions<ClusterMigrationOptions> options;
@@ -35,6 +36,8 @@ internal sealed partial class ClusterMigrationRunner : IClusterMigrationRunner
         this.logger = logger;
     }
 
+    [RequiresUnreferencedCode(ClusterMigrationsDbContext.Unsupported)]
+    [RequiresDynamicCode(ClusterMigrationsDbContext.Unsupported)]
     public async Task<ClusterMigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
     {
         var connectionString = options.Value.ConnectionString
@@ -74,64 +77,34 @@ internal sealed partial class ClusterMigrationRunner : IClusterMigrationRunner
             await lockCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await using var migrations = await source.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using (var keepAlive = Statement(ServerKeepAliveSql, migrations, statementTimeout))
+        await using var context = new ClusterMigrationsDbContext(ClusterMigrationsDesignTimeFactory.Options(source.DataSource, statementTimeout));
+        await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            await keepAlive.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var applied = await AppliedAsync(migrations, statementTimeout, cancellationToken).ConfigureAwait(false);
-        var pending = ClusterMigrationScripts.Migrations.Where(m => !applied.Contains(m.Id, StringComparer.OrdinalIgnoreCase)).ToList();
-        if (pending.Count > 0)
-        {
-            await RunInTransactionAsync(migrations, statementTimeout, [ClusterMigrationScripts.CreateHistory], cancellationToken).ConfigureAwait(false);
-            foreach (var migration in pending)
+            var contextConnection = (NpgsqlConnection)context.Database.GetDbConnection();
+            await using (var keepAlive = Statement(ServerKeepAliveSql, contextConnection, statementTimeout))
             {
-                await RunInTransactionAsync(migrations, statementTimeout, [LockHistorySql, .. migration.Statements], cancellationToken).ConfigureAwait(false);
+                await keepAlive.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
-        }
 
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var last = (await AppliedAsync(migrations, statementTimeout, cancellationToken).ConfigureAwait(false)).LastOrDefault();
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-        var ids = pending.Select(m => m.Id).ToList();
-        LogRun(logger, ids.Count, last ?? "none");
-        return new ClusterMigrationResult(ids, last);
-    }
-
-    private static async Task<List<string>> AppliedAsync(NpgsqlConnection connection, int statementTimeout, CancellationToken cancellationToken)
-    {
-        await using (var exists = Statement(HistoryExistsSql, connection, statementTimeout))
-        {
-            if (!(bool)(await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!)
+            var pending = (await context.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).ToList();
+            if (pending.Count > 0)
             {
-                return [];
+                await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
             }
-        }
 
-        await using var read = Statement(HistorySql, connection, statementTimeout);
-        await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var ids = new List<string>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var last = (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).LastOrDefault();
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+            LogRun(logger, pending.Count, last ?? "none");
+            return new ClusterMigrationResult(pending, last);
+        }
+        finally
         {
-            ids.Add(reader.GetString(0));
+            await context.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
-
-        return ids;
-    }
-
-    private static async Task RunInTransactionAsync(NpgsqlConnection connection, int statementTimeout, IReadOnlyList<string> statements, CancellationToken cancellationToken)
-    {
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var sql in statements)
-        {
-            await using var command = Statement(sql, connection, statementTimeout, transaction);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static NpgsqlCommand Statement(string sql, NpgsqlConnection connection, int statementTimeout, NpgsqlTransaction? transaction = null) =>
