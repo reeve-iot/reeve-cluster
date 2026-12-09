@@ -10,6 +10,9 @@
   <Folder Name="/samples/">
     <Project Path="samples/Reeve.Cluster.Sample/Reeve.Cluster.Sample.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MigrationScripts/MigrationScripts.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reeve.Cluster.Tests/Reeve.Cluster.Tests.csproj" />
     <Project Path="tests/Reeve.Cluster.ArchitectureTests/Reeve.Cluster.ArchitectureTests.csproj" />

@@ -1,13 +1,11 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Reeve.Cluster;
 
 /// <summary>
 /// Applies the library's migrations to the database <see cref="ClusterMigrationOptions.ConnectionString"/> names: the schema
 /// <c>reeve_cluster</c> and its history table. The migrations are EF Core migrations of an internal context that the host never
 /// sees. The application runs the runner at start-up, with or without a lease: a migration-only run registers it through
-/// <c>AddReeveClusterMigrations</c>, which registers nothing that needs a lease or Redis. EF Core does not support migrations
-/// under trimming or NativeAOT, so <see cref="MigrateAsync"/> runs in a JIT-compiled process.
+/// <c>AddReeveClusterMigrations</c>, which registers nothing that needs a lease or Redis. The runner applies the SQL that
+/// EF Core generates for those migrations through Npgsql, without EF Core, so it runs in a trimmed or NativeAOT application.
 /// </summary>
 public interface IClusterMigrationRunner
 {
@@ -23,8 +21,6 @@ public interface IClusterMigrationRunner
     /// <exception cref="ClusterConfigurationException">
     /// The server is below PostgreSQL 18, a standby, or sets <c>transaction_timeout</c> or <c>statement_timeout</c>.
     /// </exception>
-    [RequiresUnreferencedCode("The schema migrations are EF Core migrations, which EF Core does not support under trimming or NativeAOT. Run them from a JIT-compiled process.")]
-    [RequiresDynamicCode("The schema migrations are EF Core migrations, which EF Core does not support under trimming or NativeAOT. Run them from a JIT-compiled process.")]
     Task<ClusterMigrationResult> MigrateAsync(CancellationToken cancellationToken = default);
 }
 

@@ -6,14 +6,14 @@ namespace Reeve.Cluster.Migrations;
 
 internal sealed class ClusterMigrationsDbContext : DbContext
 {
-    public const string Unsupported = "The schema migrations are EF Core migrations, which EF Core does not support under trimming or NativeAOT. Run them from a JIT-compiled process.";
+    public const string DesignTimeOnly = "The context exists for dotnet-ef and the tests, which run JIT-compiled. The runner applies the SQL generated from its migrations without EF Core.";
 
     public const string Schema = "reeve_cluster";
 
     public const string HistoryTable = "__ClusterMigrationsHistory";
 
-    [RequiresUnreferencedCode(Unsupported)]
-    [RequiresDynamicCode(Unsupported)]
+    [RequiresUnreferencedCode(DesignTimeOnly)]
+    [RequiresDynamicCode(DesignTimeOnly)]
     public ClusterMigrationsDbContext(DbContextOptions<ClusterMigrationsDbContext> options)
         : base(options)
     {

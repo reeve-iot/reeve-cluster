@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Reeve.Cluster.MigrationScripts</AssemblyName>
+    <RootNamespace>Reeve.Cluster.MigrationScripts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Reeve.Cluster/Reeve.Cluster.csproj" />
+  </ItemGroup>
+
+</Project>
