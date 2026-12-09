@@ -131,11 +131,12 @@ internal sealed class CaptureRig : IAsyncDisposable
         return new CaptureRig(ack, mapping ?? DefaultMapping());
     }
 
-    public CaptureDb NewContext(DbConnection? connection = null)
+    public CaptureDb NewContext(DbConnection? connection = null, IInterceptor[]? interceptors = null)
     {
         var builder = new DbContextOptionsBuilder<CaptureDb>();
         _ = connection is null ? builder.UseNpgsql(Log.ConnectionString) : builder.UseNpgsql(connection);
         builder.AddClusterCapture(Interceptor, Mapping);
+        builder.AddInterceptors(interceptors ?? []);
         return new CaptureDb(builder.Options);
     }
 

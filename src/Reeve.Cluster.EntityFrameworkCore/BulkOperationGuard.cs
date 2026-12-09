@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
@@ -7,8 +9,13 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Reeve.Cluster.EntityFrameworkCore;
 
-internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
+internal sealed class BulkOperationGuard : IQueryExpressionInterceptor, IDbCommandInterceptor
 {
+    internal const string CheckedTag = "reeve-cluster: bulk operation checked";
+
+    private static readonly MethodInfo TagWithDefinition =
+        new Func<IQueryable<object>, string, IQueryable<object>>(EntityFrameworkQueryableExtensions.TagWith).Method.GetGenericMethodDefinition();
+
     public static BulkOperationGuard Instance { get; } = new();
 
     private BulkOperationGuard()
@@ -31,21 +38,49 @@ internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
             return queryExpression;
         }
 
+        Check(bulk, context.Model, mapping);
+        return Checked(bulk);
+    }
+
+    public InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+    {
+        RefuseUnchecked(command, eventData);
+        return result;
+    }
+
+    public ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        RefuseUnchecked(command, eventData);
+        return ValueTask.FromResult(result);
+    }
+
+    private static void Check(MethodCallExpression bulk, IModel model, IClusterMapping mapping)
+    {
         var rootType = bulk.Method.GetGenericArguments()[0];
         if (IsExecuteDelete(bulk.Method))
         {
-            return MappedTypeOf(mapping, rootType) is { } deleted ? throw Refusal(deleted) : queryExpression;
+            if (MappedTypeOf(mapping, rootType) is { } deleted)
+            {
+                throw Refusal(deleted);
+            }
+
+            return;
         }
 
         var selectors = TryGetSelectors(bulk);
         if (selectors is null)
         {
-            return MappedTypeOf(mapping, rootType) is { } unreadable ? throw Refusal(unreadable) : queryExpression;
+            if (MappedTypeOf(mapping, rootType) is { } unreadable)
+            {
+                throw Refusal(unreadable);
+            }
+
+            return;
         }
 
         foreach (var selector in selectors)
         {
-            if (!TryGetTarget(context.Model, selector.Body, out var entityType, out var name))
+            if (!TryGetTarget(model, selector.Body, out var entityType, out var name))
             {
                 if (MappedTypeOf(mapping, rootType) is { } unresolved)
                 {
@@ -60,8 +95,50 @@ internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
                 throw Refusal(captured);
             }
         }
+    }
 
-        return queryExpression;
+    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "TagWith's type parameter has no DynamicallyAccessedMembers requirement.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "EF Core calls a query expression interceptor only while it compiles a query, which needs dynamic code: a NativeAOT application runs queries precompiled at build time, in a JIT-compiled process, and throws for any other.")]
+    private static MethodCallExpression Checked(MethodCallExpression bulk)
+    {
+        var source = bulk.Arguments[0];
+        var tagWith = TagWithDefinition.MakeGenericMethod(bulk.Method.GetGenericArguments()[0]);
+        return bulk.Update(bulk.Object, [Expression.Call(tagWith, source, Expression.Constant(CheckedTag)), .. bulk.Arguments.Skip(1)]);
+    }
+
+    private static void RefuseUnchecked(DbCommand command, CommandEventData eventData)
+    {
+        if (eventData.CommandSource is not (CommandSource.ExecuteUpdate or CommandSource.ExecuteDelete)
+            || eventData.Context?.GetService<IDbContextOptions>().FindExtension<ClusterCaptureOptionsExtension>() is null
+            || HasTag(command.CommandText, CheckedTag)
+            || HasTag(command.CommandText, ReeveClusterQueryableExtensions.AppendedToChangeLogTag))
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "A bulk operation (ExecuteUpdate/ExecuteDelete) in a context with the capture runs a query that the bulk guard never checked: "
+            + "EF Core compiled it from a context without UseReeveClusterCapture, typically when it precompiled the application's "
+            + "queries for NativeAOT from a design-time context that lacks the capture. Precompile from a context that has it, or "
+            + "append the changed aggregates with IChangeLog.AppendAsync and mark the query with .AppendedToChangeLog(). Nothing was written.");
+    }
+
+    private static bool HasTag(string commandText, string tag)
+    {
+        foreach (var line in commandText.AsSpan().EnumerateLines())
+        {
+            if (!line.StartsWith("--", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (line[2..].Trim().Equals(tag, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsBulkOperation(MethodInfo method) =>
@@ -163,7 +240,7 @@ internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
                 break;
             }
 
-            if (model.FindEntityType(instanceType) is { } found)
+            if (FindEntityType(model, instanceType) is { } found)
             {
                 entityType = found;
                 name = member;
@@ -177,6 +254,9 @@ internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
         name = null!;
         return false;
     }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "FindEntityType looks the type up by name and reads none of its members; an entity type's members are kept by the model that declares it.")]
+    private static IEntityType? FindEntityType(IModel model, Type type) => model.FindEntityType(type);
 
     private static Expression Unwrap(Expression expression)
     {

@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,29 +26,28 @@ internal sealed class ContextCaptureStartupCheck(
 
     private async Task CheckAsync(CancellationToken cancellationToken)
     {
-        var contextTypes = registrations.Services
+        var optionsTypes = registrations.Services
             .Where(descriptor => !descriptor.IsKeyedService
-                && !descriptor.ServiceType.IsGenericTypeDefinition
-                && descriptor.ServiceType.IsGenericType
+                && descriptor.ServiceType.IsConstructedGenericType
                 && descriptor.ServiceType.GetGenericTypeDefinition() == typeof(DbContextOptions<>))
-            .Select(descriptor => descriptor.ServiceType.GenericTypeArguments[0])
+            .Select(descriptor => descriptor.ServiceType)
             .Distinct()
             .ToArray();
 
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {
-            foreach (var contextType in contextTypes)
+            foreach (var optionsType in optionsTypes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await CheckContextAsync(scope.ServiceProvider, contextType, cancellationToken).ConfigureAwait(false);
+                await CheckContextAsync(scope.ServiceProvider, optionsType, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task CheckContextAsync(IServiceProvider services, Type contextType, CancellationToken cancellationToken)
+    private async Task CheckContextAsync(IServiceProvider services, Type optionsType, CancellationToken cancellationToken)
     {
-        var optionsType = typeof(DbContextOptions<>).MakeGenericType(contextType);
+        var contextType = optionsType.GenericTypeArguments[0];
         object options;
         try
         {
@@ -61,9 +59,9 @@ internal sealed class ContextCaptureStartupCheck(
         }
         catch (Exception exception)
         {
-            throw Refusal(contextType,
+            throw Refusal(
                 $"The DbContextOptions<{contextType.Name}> for {contextType.FullName} must resolve outside an HTTP request at host start.",
-                Unwrap(exception));
+                exception);
         }
 
         if (HasCapture((IDbContextOptions)options))
@@ -71,10 +69,18 @@ internal sealed class ContextCaptureStartupCheck(
             return;
         }
 
+        if (!registrations.Services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == contextType))
+        {
+            throw Refusal(
+                $"Context {contextType.FullName} has DbContextOptions<{contextType.Name}> registered but is not itself a service, so the start "
+                + "check cannot build it. Register it with AddDbContext, AddDbContextPool, AddDbContextFactory or AddPooledDbContextFactory, "
+                + "or add UseReeveClusterCapture(services) to the options registered for it.");
+        }
+
         DbContext context;
         try
         {
-            context = await CreateContextAsync(services, contextType, cancellationToken).ConfigureAwait(false);
+            context = (DbContext)services.GetRequiredService(contextType);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -82,7 +88,7 @@ internal sealed class ContextCaptureStartupCheck(
         }
         catch (Exception exception)
         {
-            throw Refusal(contextType, $"The start check could not construct context {contextType.FullName}.", Unwrap(exception));
+            throw Refusal($"The start check could not construct context {contextType.FullName}.", exception);
         }
 
         Type? mappedType;
@@ -104,13 +110,13 @@ internal sealed class ContextCaptureStartupCheck(
             }
             catch (Exception exception)
             {
-                throw Refusal(contextType, $"The start check could not build the model for context {contextType.FullName}.", Unwrap(exception));
+                throw Refusal($"The start check could not build the model for context {contextType.FullName}.", exception);
             }
         }
 
         if (mappedType is not null)
         {
-            throw Refusal(contextType,
+            throw Refusal(
                 $"Context {contextType.FullName} has mapped entity {mappedType.FullName} but no ClusterCaptureInterceptor. "
                 + "Add UseReeveClusterCapture(services) to its options.");
         }
@@ -120,32 +126,7 @@ internal sealed class ContextCaptureStartupCheck(
         .OfType<CoreOptionsExtension>()
         .Any(extension => extension.Interceptors?.Any(interceptor => interceptor is ClusterCaptureInterceptor) == true);
 
-    private static async ValueTask<DbContext> CreateContextAsync(
-        IServiceProvider services, Type contextType, CancellationToken cancellationToken)
-    {
-        if (services.GetService(contextType) is DbContext registered)
-        {
-            return registered;
-        }
-
-        var factoryType = typeof(IDbContextFactory<>).MakeGenericType(contextType);
-        if (services.GetService(factoryType) is { } factory)
-        {
-            var method = factoryType.GetMethod(nameof(IDbContextFactory<DbContext>.CreateDbContextAsync), [typeof(CancellationToken)])!;
-            var task = (Task)method.Invoke(factory, [cancellationToken])!;
-            await task.ConfigureAwait(false);
-            return (DbContext)task.GetType().GetProperty("Result")!.GetValue(task)!;
-        }
-
-        var optionsType = typeof(DbContextOptions<>).MakeGenericType(contextType);
-        var options = services.GetRequiredService(optionsType);
-        return (DbContext)ActivatorUtilities.CreateInstance(services, contextType, options);
-    }
-
-    private static Exception Unwrap(Exception exception) =>
-        exception is TargetInvocationException { InnerException: { } inner } ? inner : exception;
-
-    private static ClusterConfigurationException Refusal(Type contextType, string message, Exception? inner = null) =>
+    private static ClusterConfigurationException Refusal(string message, Exception? inner = null) =>
         inner is null
             ? new ClusterConfigurationException(ClusterConfigurationReason.ContextWithoutCapture, message)
             : new ClusterConfigurationException(ClusterConfigurationReason.ContextWithoutCapture, message, inner);
