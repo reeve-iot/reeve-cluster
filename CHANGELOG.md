@@ -5,6 +5,33 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## Unreleased
+
+### Added
+
+- **Every package is NativeAOT-compatible.** `Reeve.Cluster.EntityFrameworkCore` is now `IsAotCompatible` and raises no
+  trim or AOT warning of its own. EF Core's own NativeAOT support stays experimental, and its warnings, the compiled
+  model and the precompiled queries are the host's
+  ([deployment](docs/operations/deployment.md#trimming-and-nativeaot)).
+- **The migrations run without EF Core at run time.** `IClusterMigrationRunner.MigrateAsync` applies the SQL that EF
+  Core generates for the shipped migrations through Npgsql, so it no longer carries `RequiresUnreferencedCode` or
+  `RequiresDynamicCode` and runs trimmed and under NativeAOT. The schema and the history rows are the ones EF Core's
+  migrator writes, so a database migrated by 1.1.0 has nothing pending for this release, and the reverse.
+- **The bulk guard works with precompiled queries.** EF Core runs the guard while it precompiles a query, so a refused
+  `ExecuteUpdate` or `ExecuteDelete` fails the host's build. A bulk command that runs in a context with the capture
+  but was compiled without the guard is refused before it reaches the database
+  ([bulk operations](docs/guide/entity-framework-core.md#raw-sql-and-bulk-operations)).
+
+### Changed
+
+- **Behavior change:** the start check builds each context from the container instead of by reflection. A
+  `DbContextOptions<TContext>` registered without the capture, for a context that is not itself a service, is refused
+  at start (`ContextWithoutCapture`). Register the context with `AddDbContext`, `AddDbContextPool`,
+  `AddDbContextFactory` or `AddPooledDbContextFactory`, or add `UseReeveClusterCapture` to its options.
+- **Behavior change:** a bulk command in a context with the capture whose SQL the guard did not tag, for example one
+  compiled while an interceptor removed the guard's tag, is refused with `InvalidOperationException` and writes
+  nothing. Before, it ran unchecked.
+
 ## 1.1.0 - 2026-11-30
 
 ### Security

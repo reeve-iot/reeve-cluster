@@ -56,6 +56,12 @@ Analyzer rules are warnings, and the build is expected to stay at zero warnings.
 CA2007 cannot see an `await using` declaration, which has no place for `ConfigureAwait(false)`. A file that needs one
 suppresses CA2007 with a file-level `#pragma`.
 
+Every shipped package sets `IsAotCompatible`, which turns on the trim, single-file and AOT analyzers.
+`Directory.Build.targets` makes their warnings (IL2026 to IL2117, IL3000 to IL3003, IL3050 to IL3058) and the
+`System.Text.Json` source-generator diagnostics it lists errors in those projects. A suppression of one of them states
+why the code is safe in its `Justification`. The analyzers see one assembly at a time; the
+[AOT check](testing.md#the-aot-check) publishes a NativeAOT application over all of them.
+
 ### The repository's own analyzers
 
 `src/Reeve.Cluster.Analyzers` (netstandard2.0, not packed) holds the rules about the library's own source and SQL.

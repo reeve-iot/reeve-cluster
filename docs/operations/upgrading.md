@@ -88,10 +88,11 @@ again and the older members stay refused.
 
 ## The migration runner and schema ownership
 
-- The schema `reeve_cluster` is created by EF Core migrations that ship in `Reeve.Cluster`, run from an internal
-  `DbContext` that no host registers. The runner builds it from `ClusterMigrationOptions.ConnectionString`, so your
-  `AddDbContext` cannot change it. The library reads and writes the schema with raw Npgsql, and EF Core is used for
-  migrations only.
+- The schema `reeve_cluster` is created by migrations that ship in `Reeve.Cluster`. They are written as EF Core
+  migrations, and the runner applies the SQL EF Core generates for them through Npgsql, with
+  `ClusterMigrationOptions.ConnectionString`, so your `AddDbContext` cannot change it and the runner works trimmed and
+  under NativeAOT. A database migrated by EF Core's migrator and one migrated by the runner have the same schema and
+  history. The library reads and writes the schema with raw Npgsql.
 - The history is the library's own table, `reeve_cluster."__ClusterMigrationsHistory"`. Your `__EFMigrationsHistory` is
   never touched.
 - A migration after the baseline only adds, and a merged migration is never edited.
@@ -112,12 +113,10 @@ Known limits of the runner:
 
 - The lock connection is idle in a transaction while the migrations run. A failover, a network drop or an
   `idle_in_transaction_session_timeout` shorter than the run releases the lock early, so a second runner may start.
-  EF Core's `ACCESS EXCLUSIVE` lock on the history table still serialises the migrations. A double application fails
-  on a primary key or a `CREATE`, and the run restarts.
-- The migrator takes `ACCESS EXCLUSIVE` on the history table at every start, which conflicts with a running `pg_dump`.
-  Each start waits its statement timeout and fails until the dump ends. A restart recovers.
-- A connection reset during EF Core's existence check reads as a missing database. The run fails (`42P04` or an
-  authentication error) and restarts with nothing written.
+  The `ACCESS EXCLUSIVE` lock each migration takes on the history table still serialises the migrations. A double
+  application fails on a primary key or a `CREATE`, and the run restarts.
+- The migrator takes `ACCESS EXCLUSIVE` on the history table for each migration it applies, which conflicts with a
+  running `pg_dump`. Such a run waits its statement timeout and fails until the dump ends. A restart recovers.
 
 ## Exact sibling pins and dependency floors
 
