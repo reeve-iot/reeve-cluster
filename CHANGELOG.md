@@ -10,6 +10,8 @@ major change.
 ### Changed
 
 - `Reeve.Cluster.Redis` depends on StackExchange.Redis 3.5.0 or newer (was 3.4.35).
+- `Reeve.Cluster.EntityFrameworkCore` depends on `Microsoft.EntityFrameworkCore.Relational` 11.0.1 or newer (was
+  11.0.0). A host that pins EF Core 11.0.0 gets a NuGet downgrade error until it raises it.
 
 ## 1.1.0 - 2026-11-30
 

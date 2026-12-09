@@ -127,9 +127,9 @@ internals, so each `Reeve.Cluster.*` package depends on its siblings at an exact
 1.1.0. Upgrade every `Reeve.Cluster.*` reference together.
 
 **Dependency floors.** The packages depend on the current majors of their dependencies at their `.0` release, so an
-application is not forced to upgrade to take the library: Npgsql, `Npgsql.EntityFrameworkCore.PostgreSQL` and EF Core
-11.0.0, and StackExchange.Redis 3.5.0. The Microsoft.Extensions.* abstractions come from the .NET 11 shared
-framework.
+application is not forced to upgrade to take the library: Npgsql and `Npgsql.EntityFrameworkCore.PostgreSQL` 11.0.0,
+`Microsoft.EntityFrameworkCore.Relational` 11.0.1 (for `Reeve.Cluster.EntityFrameworkCore`), and StackExchange.Redis
+3.5.0. The Microsoft.Extensions.* abstractions come from the .NET 11 shared framework.
 
 A floor is a minimum, and a host may run newer patches and minors. A project that pins an older version gets a NuGet
 downgrade error until it raises it, and a host that pins other EF Core versions restores the highest. A floor rises only

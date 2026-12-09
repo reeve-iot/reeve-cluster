@@ -99,6 +99,8 @@ library needs, and say which in the CHANGELOG.
 
 - The migrations are an EF Core migration of an internal context, so the Npgsql EF Core provider ships with the
   library.
+- `Reeve.Cluster.EntityFrameworkCore` depends on `Microsoft.EntityFrameworkCore.Relational` 11.0.1, above the EF Core
+  11.0.0 that `Npgsql.EntityFrameworkCore.PostgreSQL` brings to `Reeve.Cluster`.
 - `Microsoft.EntityFrameworkCore.Design` is build-time only (`PrivateAssets="all"` in `Reeve.Cluster`) and is held at
   the EF Core floor that `Npgsql.EntityFrameworkCore.PostgreSQL` brings, not at the newest patch. Above that floor the
   shipped `Reeve.Cluster.dll` references an EF Core assembly version its own dependencies do not guarantee, which
