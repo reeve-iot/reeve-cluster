@@ -52,3 +52,4 @@ static Microsoft.Extensions.DependencyInjection.ReeveClusterAspNetCoreServiceCol
 static Reeve.Cluster.AspNetCore.ClusterHttpError.operator !=(Reeve.Cluster.AspNetCore.ClusterHttpError? left, Reeve.Cluster.AspNetCore.ClusterHttpError? right) -> bool
 static Reeve.Cluster.AspNetCore.ClusterHttpError.operator ==(Reeve.Cluster.AspNetCore.ClusterHttpError? left, Reeve.Cluster.AspNetCore.ClusterHttpError? right) -> bool
 const Microsoft.AspNetCore.Builder.ReeveClusterSkipEndpoints.Unprotected = "skip_endpoint_unprotected" -> string!
+const Microsoft.AspNetCore.Builder.ReeveClusterStatusEndpoint.Unprotected = "status_endpoint_unprotected" -> string!

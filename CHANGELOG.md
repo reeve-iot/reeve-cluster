@@ -5,6 +5,12 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## 1.2.0 - 2026-12-09
+
+### Changed
+
+- `Reeve.Cluster.Redis` depends on StackExchange.Redis 3.5.0 or newer (was 3.4.35).
+
 ## 1.1.0 - 2026-11-30
 
 ### Security

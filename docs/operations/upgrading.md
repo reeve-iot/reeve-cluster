@@ -128,7 +128,7 @@ internals, so each `Reeve.Cluster.*` package depends on its siblings at an exact
 
 **Dependency floors.** The packages depend on the current majors of their dependencies at their `.0` release, so an
 application is not forced to upgrade to take the library: Npgsql, `Npgsql.EntityFrameworkCore.PostgreSQL` and EF Core
-11.0.0, and StackExchange.Redis 3.4.35. The Microsoft.Extensions.* abstractions come from the .NET 11 shared
+11.0.0, and StackExchange.Redis 3.5.0. The Microsoft.Extensions.* abstractions come from the .NET 11 shared
 framework.
 
 A floor is a minimum, and a host may run newer patches and minors. A project that pins an older version gets a NuGet

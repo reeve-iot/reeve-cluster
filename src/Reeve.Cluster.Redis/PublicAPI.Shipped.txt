@@ -2,11 +2,24 @@
 Microsoft.Extensions.DependencyInjection.RedisPrimitivesServiceCollectionExtensions
 Microsoft.Extensions.DependencyInjection.RedisServiceCollectionExtensions
 Reeve.Cluster.Redis.ClusterRedisOptions
+Reeve.Cluster.Redis.ClusterRedisOptions.AcceptUnauthenticatedAsks.get -> bool
+Reeve.Cluster.Redis.ClusterRedisOptions.AcceptUnauthenticatedAsks.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationKey.get -> byte[]?
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationKey.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationMaxClockSkew.get -> System.TimeSpan
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationMaxClockSkew.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskAuthenticationPreviousKeys.get -> System.Collections.Generic.IList<byte[]!>!
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxConcurrentRequests.get -> int
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxConcurrentRequests.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxPayloadBytes.get -> int
+Reeve.Cluster.Redis.ClusterRedisOptions.AskMaxPayloadBytes.set -> void
 Reeve.Cluster.Redis.ClusterRedisOptions.CheckEvictionPolicy.get -> bool
 Reeve.Cluster.Redis.ClusterRedisOptions.CheckEvictionPolicy.set -> void
 Reeve.Cluster.Redis.ClusterRedisOptions.ClusterRedisOptions() -> void
 Reeve.Cluster.Redis.ClusterRedisOptions.KeyPrefix.get -> string!
 Reeve.Cluster.Redis.ClusterRedisOptions.KeyPrefix.set -> void
+Reeve.Cluster.Redis.ClusterRedisOptions.RemoteWakeupMinInterval.get -> System.TimeSpan
+Reeve.Cluster.Redis.ClusterRedisOptions.RemoteWakeupMinInterval.set -> void
 Reeve.Cluster.Redis.ClusterRedisRestore
 Reeve.Cluster.Redis.IRedisBudget
 Reeve.Cluster.Redis.IRedisBudget.ConsumeAsync(string! key, string! id, int limit, System.TimeSpan period, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Reeve.Cluster.BudgetResult!>!
