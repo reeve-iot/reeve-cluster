@@ -156,7 +156,7 @@ public sealed class ApplierPassTests : IClassFixture<PostgresFixture>, IAsyncLif
         await entered.Task.WaitAsync(Wait);
         time.Advance(ReconcileTimeout);
         Assert.Equal(PassOutcome.Stalled, await stalling.WaitAsync(Wait));
-        var unreturned = Assert.Single(rig.Store.Unreturned);
+        var unreturned = Assert.Single(rig.Store.UnreturnedSnapshot());
         Assert.Equal(AttemptOutcomeKind.TimedOut, unreturned.Why);
         Assert.Same(before, rig.Store.Current);
 
@@ -166,7 +166,7 @@ public sealed class ApplierPassTests : IClassFixture<PostgresFixture>, IAsyncLif
 
         Assert.Same(before, rig.Store.Current);
         Assert.Equal(0, rig.Applier.LastPassEntries);
-        Assert.Empty(rig.Store.Unreturned);
+        Assert.Empty(rig.Store.UnreturnedSnapshot());
         Assert.Contains(rig.Events.All, e => e.Action == LogActions.AttemptHang);
         Assert.Contains(rig.Events.All, e => e.Action == LogActions.LateReturn);
         Assert.Single(rig.Events.All, e => e.Action == LogActions.Publish);
@@ -249,8 +249,8 @@ public sealed class ApplierPassTests : IClassFixture<PostgresFixture>, IAsyncLif
         Assert.True(rig["b"].Calls.Last().FullLoad);
         Assert.Equal(new PublishedPass(await rig.HeadAsync(), 2, Full: true), rig.Applier.LastPublished);
         var begin = rig.Events.All.Last(e => e.Action == LogActions.PassBegin).State!;
-        Assert.Equal(true, begin["full"]);
-        Assert.Equal(true, begin["reload"]);
+        Assert.True(Assert.IsType<bool>(begin["full"]));
+        Assert.True(Assert.IsType<bool>(begin["reload"]));
     }
 
     [Fact]

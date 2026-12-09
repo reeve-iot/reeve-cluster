@@ -218,7 +218,7 @@ public sealed class SkipFilterTests : IClassFixture<PostgresFixture>, IAsyncLife
         Assert.Same(a, rig.State("a"));
         Assert.True(rig["b"].Calls.Last().FullLoad);
         var begin = LastPassBegin(rig);
-        Assert.Equal(true, begin["full"]);
+        Assert.True(Assert.IsType<bool>(begin["full"]));
         Assert.Equal(new[] { "b" }, (IEnumerable<string>)begin["dirty"]!);
         Assert.Equal(new[] { "a" }, (IEnumerable<string>)begin["kept"]!);
     }
@@ -324,7 +324,7 @@ public sealed class SkipFilterTests : IClassFixture<PostgresFixture>, IAsyncLife
 
         Assert.Equal(PassOutcome.Published, await rig.PassAsync());
         var begin = LastPassBegin(rig);
-        Assert.Equal(false, begin["full"]);
+        Assert.False(Assert.IsType<bool>(begin["full"]));
         Assert.Empty((IEnumerable<string>)begin["kept"]!);
         Assert.Single(rig["a"].Calls);
     }

@@ -70,7 +70,7 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
     private readonly string replicaId;
     private readonly TaskCompletionSource firstLoad = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly object stopGate = new();
+    private readonly Lock stopGate = new();
     private IDisposable? exitSubscription;
     private Task? stopping;
     private Task? graceful;

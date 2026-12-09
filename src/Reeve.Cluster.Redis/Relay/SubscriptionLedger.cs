@@ -2,7 +2,7 @@ namespace Reeve.Cluster.Redis.Relay;
 
 internal sealed class SubscriptionLedger
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly HashSet<string> subscribed = [];
     private readonly HashSet<string> failedEndpoints = [];
 

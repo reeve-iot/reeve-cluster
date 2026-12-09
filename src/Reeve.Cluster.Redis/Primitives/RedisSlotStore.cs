@@ -13,7 +13,7 @@ internal sealed class RedisSlotStore(IDatabase database, string prefix) : IRedis
         var value = database.StringGetAsync(IdKey(key, id));
         var now = Milliseconds(await time.WaitAsync(cancellationToken).ConfigureAwait(false));
         var token = await value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return new RedisSlotRead(now, !token.IsNull && Guid.TryParseExact((string)token!, "N", out var named) ? named : null);
+        return new RedisSlotRead(now, !token.IsNull && Guid.TryParseExact(((string)token)!, "N", out var named) ? named : null);
     }
 
     public async Task<bool> RenewAsync(string key, string id, Guid token, long now, TimeSpan ttl, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ internal sealed class RedisSlotStore(IDatabase database, string prefix) : IRedis
         if (named is null)
         {
             var value = await database.StringGetAsync(IdKey(key, id)).WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (value.IsNull || !Guid.TryParseExact((string)value!, "N", out var parsed))
+            if (value.IsNull || !Guid.TryParseExact(((string)value)!, "N", out var parsed))
             {
                 return false;
             }
@@ -108,7 +108,7 @@ internal sealed class RedisSlotStore(IDatabase database, string prefix) : IRedis
 
     private static long Milliseconds(RedisResult time)
     {
-        var parts = (RedisResult[])time!;
+        var parts = ((RedisResult[])time)!;
         return (long)parts[0] * 1000 + (long)parts[1] / 1000;
     }
 

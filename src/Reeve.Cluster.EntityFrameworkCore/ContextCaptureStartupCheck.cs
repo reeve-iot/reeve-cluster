@@ -61,7 +61,7 @@ internal sealed class ContextCaptureStartupCheck(
         }
         catch (Exception exception)
         {
-            throw Refusal(contextType,
+            throw Refusal(
                 $"The DbContextOptions<{contextType.Name}> for {contextType.FullName} must resolve outside an HTTP request at host start.",
                 Unwrap(exception));
         }
@@ -82,7 +82,7 @@ internal sealed class ContextCaptureStartupCheck(
         }
         catch (Exception exception)
         {
-            throw Refusal(contextType, $"The start check could not construct context {contextType.FullName}.", Unwrap(exception));
+            throw Refusal($"The start check could not construct context {contextType.FullName}.", Unwrap(exception));
         }
 
         Type? mappedType;
@@ -104,13 +104,13 @@ internal sealed class ContextCaptureStartupCheck(
             }
             catch (Exception exception)
             {
-                throw Refusal(contextType, $"The start check could not build the model for context {contextType.FullName}.", Unwrap(exception));
+                throw Refusal($"The start check could not build the model for context {contextType.FullName}.", Unwrap(exception));
             }
         }
 
         if (mappedType is not null)
         {
-            throw Refusal(contextType,
+            throw Refusal(
                 $"Context {contextType.FullName} has mapped entity {mappedType.FullName} but no ClusterCaptureInterceptor. "
                 + "Add UseReeveClusterCapture(services) to its options.");
         }
@@ -145,7 +145,7 @@ internal sealed class ContextCaptureStartupCheck(
     private static Exception Unwrap(Exception exception) =>
         exception is TargetInvocationException { InnerException: { } inner } ? inner : exception;
 
-    private static ClusterConfigurationException Refusal(Type contextType, string message, Exception? inner = null) =>
+    private static ClusterConfigurationException Refusal(string message, Exception? inner = null) =>
         inner is null
             ? new ClusterConfigurationException(ClusterConfigurationReason.ContextWithoutCapture, message)
             : new ClusterConfigurationException(ClusterConfigurationReason.ContextWithoutCapture, message, inner);

@@ -130,24 +130,24 @@ internal sealed class ChangeAck : IChangeAck, IDisposable
         {
             if (AckWaitEnd.On(e) is { } reason)
             {
-                wait.TryAnswer(new AckOutcome.Unconfirmed(reason));
+                wait.AnswerOnce(new AckOutcome.Unconfirmed(reason));
             }
         });
 
         if (AckAnswerPolicy.Decide(gate.Phase, caller).Outcome is { } atOnce)
         {
-            wait.TryAnswer(atOnce);
+            wait.AnswerOnce(atOnce);
             return atOnce;
         }
 
         if (gate.DrainStep4Passed)
         {
-            wait.TryAnswer(new AckOutcome.Unconfirmed(UnconfirmedReason.Draining));
+            wait.AnswerOnce(new AckOutcome.Unconfirmed(UnconfirmedReason.Draining));
             return await wait.Answer.Task.ConfigureAwait(false);
         }
 
         var deadline = time.GetTimestamp() + (long)(ackTimeout.Ticks * (decimal)time.TimestampFrequency / TimeSpan.TicksPerSecond);
-        using var timer = time.CreateTimer(_ => wait.TryAnswer(RecordTimeout.TimedOut), null, ackTimeout, Timeout.InfiniteTimeSpan);
+        using var timer = time.CreateTimer(_ => wait.AnswerOnce(RecordTimeout.TimedOut), null, ackTimeout, Timeout.InfiniteTimeSpan);
         var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var loop = WaitLoopAsync(wait, deadline, stop.Token);
         try
@@ -232,11 +232,11 @@ internal sealed class ChangeAck : IChangeAck, IDisposable
         }
         catch (TimeoutException)
         {
-            wait.TryAnswer(RecordTimeout.TimedOut);
+            wait.AnswerOnce(RecordTimeout.TimedOut);
             return;
         }
 
-        wait.TryAnswer(new AckOutcome.Acknowledged(skipped), bound, waitSet);
+        wait.AnswerOnce(new AckOutcome.Acknowledged(skipped), bound, waitSet);
     }
 
     private async Task<AckWaitSetRead> ReadWaitSetAsync(Cursor local, CancellationToken cancellationToken)
@@ -284,7 +284,7 @@ internal sealed class ChangeAck : IChangeAck, IDisposable
 
     private sealed class Wait(IModelEventSink events, string request, long seq)
     {
-        private readonly object sync = new();
+        private readonly Lock sync = new();
         private bool begun;
 
         public long Seq => seq;
@@ -304,13 +304,13 @@ internal sealed class ChangeAck : IChangeAck, IDisposable
             }
         }
 
-        public bool TryAnswer(AckOutcome outcome, long? bound = null, IReadOnlyList<string>? waitSet = null)
+        public void AnswerOnce(AckOutcome outcome, long? bound = null, IReadOnlyList<string>? waitSet = null)
         {
             lock (sync)
             {
                 if (Answered)
                 {
-                    return false;
+                    return;
                 }
 
                 if (!begun)
@@ -340,7 +340,6 @@ internal sealed class ChangeAck : IChangeAck, IDisposable
                 }
 
                 Answer.SetResult(outcome);
-                return true;
             }
         }
 

@@ -12,7 +12,7 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
     private const long NoFenceStart = long.MinValue;
     private const long NoServingEpoch = long.MinValue;
 
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly LeaseTiming timing;
     private readonly TimeProvider time;
     private readonly IModelEventSink events;
@@ -435,12 +435,9 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
             var cell = MemberStateMachine.Decide(current, exitAfterFence ? MemberTrigger.FenceCompletedToExit : MemberTrigger.FenceCompleted);
 
             events.Emit(new ModelEvent(MembershipActions.FStep, new Dictionary<string, object?> { ["k"] = 6, ["epoch"] = epoch }));
-            if (cell.To == ReplicaPhase.Exited)
+            if (cell.To == ReplicaPhase.Exited && FenceTriggerPolicy.ExitAction(exitCauses) is { } exit)
             {
-                if (FenceTriggerPolicy.ExitAction(exitCauses) is { } exit)
-                {
-                    events.Emit(new ModelEvent(exit, new Dictionary<string, object?> { ["epoch"] = epoch }));
-                }
+                events.Emit(new ModelEvent(exit, new Dictionary<string, object?> { ["epoch"] = epoch }));
             }
 
             SetPhaseLocked(cell.To);
@@ -887,7 +884,7 @@ internal sealed record FenceRun(long Epoch, FenceRequest Request, ReplicaPhase F
 
 internal sealed class ReadinessReasons : IReadinessReasons
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private ReadinessReason[] current = [];
 
     public IReadOnlyList<ReadinessReason> Current => Volatile.Read(ref current);

@@ -170,7 +170,7 @@ public sealed class AttemptTests
         Assert.False(ran);
         Assert.True(after.Attempt.Token.IsCancellationRequested);
         Assert.True(after.Attempt.Returned.IsCompleted);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]
@@ -280,21 +280,21 @@ public sealed class AttemptTests
         var hung = new TaskCompletionSource<ReconcileResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = pass.RunAttemptAsync("a", _ => hung.Task, TimeSpan.FromSeconds(5));
 
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
         time.Advance(TimeSpan.FromSeconds(5));
         var outcome = await running.WaitAsync(Bounds.Safety);
         var stuckSince = time.GetTimestamp();
         time.Advance(TimeSpan.FromSeconds(1));
 
         Assert.Equal(AttemptOutcomeKind.TimedOut, outcome.Kind);
-        var unreturned = Assert.Single(store.Unreturned);
+        var unreturned = Assert.Single(store.UnreturnedSnapshot());
         Assert.Same(outcome.Attempt, unreturned.Attempt);
         Assert.Equal(AttemptOutcomeKind.TimedOut, unreturned.Why);
         Assert.Equal(stuckSince, unreturned.Since);
 
         hung.SetResult(new ReconcileResult("late"));
         await outcome.Attempt.Returned;
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class AttemptTests
         time.Advance(TimeSpan.FromSeconds(10));
 
         Assert.Equal(AttemptOutcomeKind.Accepted, outcome.Kind);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
         Assert.Equal("a1", store.Publish(pass)!.Get("a"));
     }
 
@@ -323,10 +323,10 @@ public sealed class AttemptTests
         store.BeginPass(2, TokenB, ["a"]);
         var outcome = await running.WaitAsync(Bounds.Safety);
 
-        Assert.Equal(AttemptOutcomeKind.Abandoned, Assert.Single(store.Unreturned).Why);
+        Assert.Equal(AttemptOutcomeKind.Abandoned, Assert.Single(store.UnreturnedSnapshot()).Why);
         hung.SetResult(new ReconcileResult("late"));
         await outcome.Attempt.Returned;
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class AttemptTests
         Assert.Same(first, store.Current);
         Assert.False(first.Superseded("a").IsCancellationRequested);
         Assert.False(deferredRan);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]
@@ -499,7 +499,7 @@ public sealed class AttemptTests
             Assert.Null(outcome.Error);
             Assert.Empty(events.Events);
             await outcome.Attempt.Returned.WaitAsync(Bounds.Safety);
-            Assert.Empty(store.Unreturned);
+            Assert.Empty(store.UnreturnedSnapshot());
         }
     }
 
@@ -528,7 +528,7 @@ public sealed class AttemptTests
 
             Assert.Contains(outcome.Kind, new[] { AttemptOutcomeKind.Accepted, AttemptOutcomeKind.Abandoned });
             Assert.True(outcome.Attempt.Token.IsCancellationRequested);
-            Assert.Empty(store.Unreturned);
+            Assert.Empty(store.UnreturnedSnapshot());
             Assert.Null(store.Publish(pass));
         }
     }

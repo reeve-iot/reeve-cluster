@@ -457,7 +457,7 @@ public sealed class MemberActivationTests : IDisposable
         Assert.Equal("Activated", phase.Values["phase"]);
         Assert.Equal(Epoch, phase.Values["epoch"]);
         Assert.Equal(12L, phase.Values["activatedAtSeq"]);
-        Assert.Equal(false, phase.Values["ready"]);
+        Assert.False(Assert.IsType<bool>(phase.Values["ready"]));
         Assert.Equal(FloorStatusSection.Name, floors.Name);
         Assert.Equal(0, floors.Values["protocolFloor"]);
         Assert.Null(floors.Values["versionFloor"]);

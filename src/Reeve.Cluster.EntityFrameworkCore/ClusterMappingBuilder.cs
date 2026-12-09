@@ -36,18 +36,18 @@ internal sealed class ClusterMappingBuilder : IClusterMappingBuilder
     private sealed class EntityMappingBuilder<TEntity>(string aggregateType) : IEntityMappingBuilder<TEntity>, IPendingMapping
         where TEntity : class
     {
-        private Func<object, string>? key;
+        private Func<object, string>? keyOf;
         private bool noKey;
         private HashSet<string>? columns;
         private bool allColumns;
 
         public Type EntityType => typeof(TEntity);
 
-        public IEntityMappingBuilder<TEntity> Key(Func<TEntity, string> keySelector)
+        public IEntityMappingBuilder<TEntity> Key(Func<TEntity, string> key)
         {
-            ArgumentNullException.ThrowIfNull(keySelector);
+            ArgumentNullException.ThrowIfNull(key);
             ChooseKey();
-            key = entity => keySelector((TEntity)entity);
+            keyOf = entity => key((TEntity)entity);
             return this;
         }
 
@@ -86,7 +86,7 @@ internal sealed class ClusterMappingBuilder : IClusterMappingBuilder
 
         public EntityMapping Build()
         {
-            if (key is null && !noKey)
+            if (keyOf is null && !noKey)
             {
                 throw new InvalidOperationException($"{typeof(TEntity).Name} is mapped without a key: call Key(...), or NoKey() when its reconciler re-reads the whole type.");
             }
@@ -96,12 +96,12 @@ internal sealed class ClusterMappingBuilder : IClusterMappingBuilder
                 throw new InvalidOperationException($"{typeof(TEntity).Name} is mapped without columns: call Columns(...) to name the ones that count, or AllColumns().");
             }
 
-            return new EntityMapping(typeof(TEntity), aggregateType, key, columns);
+            return new EntityMapping(typeof(TEntity), aggregateType, keyOf, columns);
         }
 
         private void ChooseKey()
         {
-            if (key is not null || noKey)
+            if (keyOf is not null || noKey)
             {
                 throw new InvalidOperationException($"{typeof(TEntity).Name}: the key is chosen once, with Key(...) or NoKey().");
             }

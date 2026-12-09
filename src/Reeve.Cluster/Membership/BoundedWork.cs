@@ -11,7 +11,7 @@ internal static class BoundedWork
 
     private sealed class Run
     {
-        private readonly object sync = new();
+        private readonly Lock sync = new();
         private readonly CancellationTokenSource cancel = new();
         private readonly TaskCompletionSource<bool[]> decided = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly int count;

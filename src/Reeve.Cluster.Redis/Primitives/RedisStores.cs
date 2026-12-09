@@ -67,7 +67,7 @@ internal sealed class RedisClaimStore(IDatabase database, string prefix) : IRedi
     private async Task<RedisValue?> HeldAsync(RedisKey tokenKey, Guid token, CancellationToken cancellationToken)
     {
         var value = await database.StringGetAsync(tokenKey).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return !value.IsNull && RedisClaimValue.Holds((string)value!, token) ? value : (RedisValue?)null;
+        return !value.IsNull && RedisClaimValue.Holds(((string)value)!, token) ? value : (RedisValue?)null;
     }
 
     private RedisKey TokenKey(RedisSpace space, string key) => Tag(space, key) + ":token";
@@ -85,7 +85,7 @@ internal sealed class RedisBudgetStore(IDatabase database, string prefix) : IRed
 
     public async Task<RedisBudgetStatement> ConsumeAsync(string key, string id, TimeSpan period, CancellationToken cancellationToken)
     {
-        var time = (RedisResult[])(await database.ExecuteAsync("TIME").WaitAsync(cancellationToken).ConfigureAwait(false))!;
+        var time = ((RedisResult[])(await database.ExecuteAsync("TIME").WaitAsync(cancellationToken).ConfigureAwait(false)))!;
         var nowMilliseconds = (long)time[0] * 1000 + (long)time[1] / 1000;
         var periodMilliseconds = Math.Max(1, (long)period.TotalMilliseconds);
         var window = nowMilliseconds / periodMilliseconds * periodMilliseconds;

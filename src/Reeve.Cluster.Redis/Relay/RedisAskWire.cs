@@ -65,7 +65,7 @@ internal sealed class RedisAskWire : IAskWire
         {
             if (!value.IsNull)
             {
-                handler((byte[])value!);
+                handler(((byte[])value)!);
             }
         }).WaitAsync(cancellationToken).ConfigureAwait(false);
         ledger.Subscribed(channel);

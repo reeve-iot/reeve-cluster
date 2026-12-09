@@ -169,7 +169,7 @@ public sealed class ActivationLifecycleTests : IClassFixture<PostgresFixture>, I
         }
 
         Assert.Equal("Serving", sections[PhaseStatusSection.Name].Values["phase"]);
-        Assert.Equal(true, sections[PhaseStatusSection.Name].Values["ready"]);
+        Assert.True(Assert.IsType<bool>(sections[PhaseStatusSection.Name].Values["ready"]));
         Assert.Equal(0, sections[FloorStatusSection.Name].Values["protocolFloor"]);
     }
 }

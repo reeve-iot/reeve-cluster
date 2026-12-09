@@ -193,7 +193,7 @@ public sealed class ApplierStallTests : IDisposable
 
         pass.Abandon();
         Assert.Equal(AttemptOutcomeKind.Abandoned, (await running.WaitAsync(Wait)).Kind);
-        Assert.Equal(AttemptOutcomeKind.Abandoned, Assert.Single(store.Unreturned).Why);
+        Assert.Equal(AttemptOutcomeKind.Abandoned, Assert.Single(store.UnreturnedSnapshot()).Why);
         time.Advance(Allowance - TimeSpan.FromMilliseconds(100) - Tick);
         Assert.Equal(ReplicaPhase.CatchingUp, gate.Phase);
 
@@ -221,7 +221,7 @@ public sealed class ApplierStallTests : IDisposable
         time.Advance(TimeSpan.FromSeconds(10));
 
         Assert.Equal(ReplicaPhase.Serving, gate.Phase);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     [Fact]

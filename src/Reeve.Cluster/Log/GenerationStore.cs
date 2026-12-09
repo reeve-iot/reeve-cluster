@@ -64,14 +64,11 @@ internal sealed class GenerationStore : IGenerationSource
 
     public ReconcilerGraph Graph => graph;
 
-    public IReadOnlyList<UnreturnedAttempt> Unreturned
+    public IReadOnlyList<UnreturnedAttempt> UnreturnedSnapshot()
     {
-        get
+        lock (gate)
         {
-            lock (gate)
-            {
-                return [.. unreturned];
-            }
+            return [.. unreturned];
         }
     }
 

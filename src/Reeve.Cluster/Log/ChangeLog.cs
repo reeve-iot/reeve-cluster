@@ -50,7 +50,7 @@ internal sealed class ChangeLog : IChangeLog
     {
         scope = scope.UnlessEnded();
 
-        ArgumentNullException.ThrowIfNull(transaction, nameof(transaction));
+        ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(entries);
         var connection = transaction.Connection
             ?? throw new InvalidOperationException("The transaction has ended: Append runs inside an open transaction, as its last statement before the commit.");

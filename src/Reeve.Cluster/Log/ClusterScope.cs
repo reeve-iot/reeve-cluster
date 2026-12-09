@@ -6,7 +6,7 @@ internal sealed class ClusterScope : IClusterScopeWriter
 {
     private static long lastId;
 
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly List<long> seqs = [];
     private readonly List<DbTransaction> openTransactions = [];
     private ClusterScopeKind kind;

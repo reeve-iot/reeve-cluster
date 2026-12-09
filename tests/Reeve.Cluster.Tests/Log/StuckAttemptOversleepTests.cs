@@ -59,7 +59,7 @@ public sealed class StuckAttemptOversleepTests : IDisposable
         await watch.Deciding.WaitAsync(Wait);
 
         Assert.Equal(ReplicaPhase.Serving, gate.Phase);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
         Assert.Empty(events.Of(MembershipActions.FenceStuck));
     }
 
@@ -101,7 +101,7 @@ public sealed class StuckAttemptOversleepTests : IDisposable
         await watch.Deciding.WaitAsync(Wait);
 
         Assert.Equal(ReplicaPhase.Serving, gate.Phase);
-        Assert.Empty(store.Unreturned);
+        Assert.Empty(store.UnreturnedSnapshot());
     }
 
     private async Task<(StuckAttemptWatch Watch, TaskCompletionSource<ReconcileResult> Late, Task<AttemptOutcome> Running)> OversleptDecisionAsync()

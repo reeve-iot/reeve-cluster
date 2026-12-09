@@ -336,7 +336,7 @@ public sealed class FenceGateTests : IDisposable
 
         var rejoin = Assert.Single(events.Of(MembershipActions.Rejoin));
         Assert.Equal(Epoch, rejoin.State!["epoch"]);
-        Assert.Equal(false, rejoin.State["exit"]);
+        Assert.False(Assert.IsType<bool>(rejoin.State["exit"]));
 
         Join(Epoch + 1);
         gate.RequestFence(new FenceRequest(FenceTrigger.ZeroRowRenewal));
@@ -344,7 +344,7 @@ public sealed class FenceGateTests : IDisposable
         gate.Apply(MemberTrigger.RowHasHigherEpoch);
 
         Assert.Equal(ReplicaPhase.Exited, gate.Phase);
-        Assert.Equal(true, events.Of(MembershipActions.Rejoin)[1].State!["exit"]);
+        Assert.True(Assert.IsType<bool>(events.Of(MembershipActions.Rejoin)[1].State!["exit"]));
     }
 
     [Fact]

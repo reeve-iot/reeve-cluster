@@ -120,13 +120,13 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
     {
         lock (sync)
         {
-            var running = kinds.Keys.ToDictionary(k => k, _ => 0, StringComparer.Ordinal);
+            var counts = kinds.Keys.ToDictionary(k => k, _ => 0, StringComparer.Ordinal);
             foreach (var tenure in tenures.Values.Where(t => t.IsRunning))
             {
-                running[tenure.Kind] = running.GetValueOrDefault(tenure.Kind) + 1;
+                counts[tenure.Kind] = counts.GetValueOrDefault(tenure.Kind) + 1;
             }
 
-            return [.. running.Select(p => (p.Key, p.Value))];
+            return [.. counts.Select(p => (p.Key, p.Value))];
         }
     }
 

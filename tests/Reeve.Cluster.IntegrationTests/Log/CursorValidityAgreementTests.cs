@@ -72,7 +72,7 @@ public sealed class CursorValidityAgreementTests : IClassFixture<PostgresFixture
         await using var connection = await log.OpenAsync();
         await using var command = new NpgsqlCommand("SELECT reeve_cluster.cursor_valid(NULL, NULL)", connection);
 
-        Assert.Equal(false, await command.ExecuteScalarAsync());
+        Assert.False(Assert.IsType<bool>(await command.ExecuteScalarAsync()));
     }
 
     private static async Task<Cursor> Deleted(NpgsqlConnection connection, Cursor entry)

@@ -128,7 +128,7 @@ public sealed class CaptureFenceTests : IClassFixture<PostgresFixture>
         Assert.True(request.Scope.CommitRefused);
         Assert.Equal(0, rig.Ack.Skip.Faults.Reached(CaptureFaultPoints.CommittingBeforeAppend));
         var append = Assert.Single(rig.Log.Events.All, e => e.Action == LogActions.WAppend);
-        Assert.Equal(true, append.State![ObservationKeys.Refused]);
+        Assert.True(Assert.IsType<bool>(append.State![ObservationKeys.Refused]));
         Assert.Equal(0, await rig.CountAsync("public.setting"));
     }
 

@@ -18,7 +18,6 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
     private readonly string origin = Guid.NewGuid().ToString("N");
     private readonly Channel<string> outbox = System.Threading.Channels.Channel.CreateBounded<string>(
         new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
-    private readonly Task sender;
     private readonly WakeupPacer pacer;
 
     public RedisWakeupChannel(IConnectionMultiplexer redis, IOptions<ClusterRedisOptions> options, ILogger<RedisWakeupChannel> logger, TimeProvider time)
@@ -34,7 +33,7 @@ internal sealed class RedisWakeupChannel : IWakeupChannel, IDisposable
         channel = RedisChannel.Literal(ChannelName(options.Value.KeyPrefix));
         pacer = new WakeupPacer(options.Value.RemoteWakeupMinInterval, time, w => local.PublishAsync(w).AsTask().GetAwaiter().GetResult());
 
-        sender = Task.Run(SendLoopAsync);
+        _ = Task.Run(SendLoopAsync);
     }
 
     public ValueTask PublishAsync(Wakeup wakeup, CancellationToken cancellationToken = default)
