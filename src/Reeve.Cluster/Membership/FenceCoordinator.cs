@@ -6,7 +6,7 @@ using Reeve.Cluster.Core;
 
 namespace Reeve.Cluster.Membership;
 
-internal sealed class FenceCoordinator : IHostedService, IDisposable
+internal sealed partial class FenceCoordinator : IHostedService, IDisposable
 {
     private readonly LocalPhaseGate gate;
     private readonly ILookup<FenceStep, IFenceParticipant> participants;
@@ -282,10 +282,7 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
             var wait = decision.Action == RejoinAction.AwaitBackoff ? decision.Wait : options.RenewInterval;
             if (decision.Action == RejoinAction.AwaitBackoff)
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation("Epoch {Epoch} lasted {Span}; the rejoin waits {Wait}.", fence.Epoch, fence.Span, wait);
-                }
+                LogRejoinWaits(logger, fence.Epoch, fence.Span, wait);
             }
 
             await Task.WhenAny(Task.Delay(wait, time, stopping.Token), changed).ConfigureAwait(false);
@@ -304,10 +301,7 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
         {
             if (!stopping.IsCancellationRequested)
             {
-                if (logger.IsEnabled(LogLevel.Debug))
-                {
-                    logger.LogDebug(exception, "The rejoin read of {ReplicaId} got no answer; retrying.", replicaId);
-                }
+                LogRejoinReadGotNoAnswer(logger, exception, replicaId);
             }
 
             return null;
@@ -322,10 +316,7 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
-            if (logger.IsEnabled(LogLevel.Debug))
-            {
-                logger.LogDebug(exception, "Fault point {Point} threw; the fence goes on.", point.Name);
-            }
+            LogFencePointThrew(logger, exception, point.Name);
         }
     }
 
@@ -342,6 +333,15 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
 
     private static void CountOverrun(int step) =>
         ClusterDiagnostics.FenceStepOverruns.Add(1, new TagList { { "step", step } });
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Epoch {Epoch} lasted {Span}; the rejoin waits {Wait}.")]
+    private static partial void LogRejoinWaits(ILogger logger, long epoch, System.TimeSpan span, System.TimeSpan wait);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The rejoin read of {ReplicaId} got no answer; retrying.")]
+    private static partial void LogRejoinReadGotNoAnswer(ILogger logger, Exception exception, string replicaId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Fault point {Point} threw; the fence goes on.")]
+    private static partial void LogFencePointThrew(ILogger logger, Exception exception, string point);
 }
 
 internal sealed class FencePassConnection
@@ -363,7 +363,7 @@ internal sealed class FencePassConnection
     }
 }
 
-internal sealed class FenceSinkParticipant(IFenceSink sink) : IFenceParticipant
+internal sealed partial class FenceSinkParticipant(IFenceSink sink) : IFenceParticipant
 {
     public FenceStep Step => FenceStep.AbortConnections;
 

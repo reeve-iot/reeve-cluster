@@ -4,7 +4,7 @@ using Reeve.Cluster.Wakeup;
 
 namespace Reeve.Cluster.Owned;
 
-internal sealed class PlacerUnit : IOwnedUnit
+internal sealed partial class PlacerUnit : IOwnedUnit
 {
     private readonly OwnedStore store;
     private readonly IWakeupChannel wakeups;
@@ -44,10 +44,7 @@ internal sealed class PlacerUnit : IOwnedUnit
     {
         var tenure = new Tenure(FencedTransactions.Owner(context), new PlacerMemory(options.StabilisationWindow, time));
         Volatile.Write(ref current, tenure);
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("This replica is the placer, tenure {Token}.", context.Token);
-        }
+        LogPlacerTenureStarted(logger, context.Token);
         try
         {
             while (!stop.IsCancellationRequested)
@@ -62,10 +59,7 @@ internal sealed class PlacerUnit : IOwnedUnit
                 }
                 catch (OwnershipLostException exception)
                 {
-                    if (logger.IsEnabled(LogLevel.Information))
-                    {
-                        logger.LogInformation(exception, "The placer's pass was refused its tenure {Token}; the pass ends.", context.Token);
-                    }
+                    LogPassRefusedTenure(logger, exception, context.Token);
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
@@ -132,11 +126,7 @@ internal sealed class PlacerUnit : IOwnedUnit
 
         if (stored)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "The release of {Kind}/{Key} tenure {Token} is requested from {Owner}.", handover.Kind, handover.Key, handover.Token, handover.From);
-            }
+            LogReleaseRequested(logger, handover.Kind, handover.Key, handover.Token, handover.From);
             await wakeups.PublishAsync(Wakeup.Wakeup.Nudge(WakeupKind.OwnerNudge, handover.From), cancellationToken).ConfigureAwait(false);
         }
 
@@ -174,22 +164,12 @@ internal sealed class PlacerUnit : IOwnedUnit
 
             if (token is null)
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation(
-                        "{Kind}/{Key} was not assigned to {Target}: the row or the target changed since the pass read them.",
-                        assignment.Kind,
-                        assignment.Key,
-                        assignment.Target.ReplicaId);
-                }
+                LogAssignmentNotApplied(logger, assignment.Kind, assignment.Key, assignment.Target.ReplicaId);
                 continue;
             }
 
             memory.Assigned((assignment.Kind, assignment.Key), token.Value, assignment.Target.ReplicaId);
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("{Kind}/{Key} tenure {Token} is assigned to {Target}.", assignment.Kind, assignment.Key, token, assignment.Target.ReplicaId);
-            }
+            LogAssigned(logger, assignment.Kind, assignment.Key, token, assignment.Target.ReplicaId);
             await wakeups.PublishAsync(Wakeup.Wakeup.Nudge(WakeupKind.OwnerNudge, assignment.Target.ReplicaId), stop).ConfigureAwait(false);
         }
 
@@ -219,4 +199,19 @@ internal sealed class PlacerUnit : IOwnedUnit
     }
 
     private sealed record Tenure(IFencedOwner Placer, PlacerMemory Memory);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "This replica is the placer, tenure {Token}.")]
+    private static partial void LogPlacerTenureStarted(ILogger logger, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The placer's pass was refused its tenure {Token}; the pass ends.")]
+    private static partial void LogPassRefusedTenure(ILogger logger, Exception exception, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The release of {Kind}/{Key} tenure {Token} is requested from {Owner}.")]
+    private static partial void LogReleaseRequested(ILogger logger, string kind, string key, long token, string owner);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} was not assigned to {Target}: the row or the target changed since the pass read them.")]
+    private static partial void LogAssignmentNotApplied(ILogger logger, string kind, string key, string target);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} tenure {Token} is assigned to {Target}.")]
+    private static partial void LogAssigned(ILogger logger, string kind, string key, long? token, string target);
 }

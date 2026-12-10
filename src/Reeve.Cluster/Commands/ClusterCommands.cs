@@ -9,7 +9,7 @@ using Reeve.Cluster.Wakeup;
 
 namespace Reeve.Cluster.Commands;
 
-internal sealed class ClusterCommands(
+internal sealed partial class ClusterCommands(
     ICommandRows rows, IEnumerable<CommandHandlerRegistration> registrations, IWakeupChannel wakeups, IOptions<ClusterOptions> options, TimeProvider time, ILogger<ClusterCommands> logger) : IClusterCommands
 {
     private readonly HashSet<string> kinds = [.. registrations.Select(r => r.Kind)];
@@ -108,7 +108,9 @@ internal sealed class ClusterCommands(
                 {
                     if (logger.IsEnabled(LogLevel.Debug))
                     {
-                        logger.LogDebug(exception, "The wait for {Kind}/{Key} could not read the command; it reads again.", LogText.Safe(kind), LogText.Safe(key));
+                        var safeKind = LogText.Safe(kind);
+                        var safeKey = LogText.Safe(key);
+                        LogWaitCouldNotRead(logger, exception, safeKind, safeKey);
                     }
                     read = (default, true);
                 }
@@ -168,8 +170,15 @@ internal sealed class ClusterCommands(
         {
             if (logger.IsEnabled(LogLevel.Debug))
             {
-                logger.LogDebug(exception, "The command nudge for {Kind} was not published; the owner's poll takes the command.", LogText.Safe(kind));
+                var safeKind = LogText.Safe(kind);
+                LogCommandNudgeNotPublished(logger, exception, safeKind);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The wait for {Kind}/{Key} could not read the command; it reads again.")]
+    private static partial void LogWaitCouldNotRead(ILogger logger, Exception exception, string kind, string key);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The command nudge for {Kind} was not published; the owner's poll takes the command.")]
+    private static partial void LogCommandNudgeNotPublished(ILogger logger, Exception exception, string kind);
 }

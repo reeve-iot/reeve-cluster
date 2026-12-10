@@ -9,7 +9,7 @@ major change.
 
 ### Changed
 
-- Log calls that build their arguments are guarded by `IsEnabled`, the join lock of the membership driver is released
+- Log calls that build their arguments use `[LoggerMessage]` methods, the join lock of the membership driver is released
   by a `using` block, and the placer sorts its open rows without a catch-all switch arm. Behaviour and the public API
   are unchanged.
 

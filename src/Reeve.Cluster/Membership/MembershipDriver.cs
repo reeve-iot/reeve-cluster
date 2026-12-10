@@ -48,7 +48,7 @@ internal sealed class NoMemberLoad : IMemberLoad
     }
 }
 
-internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleService
+internal sealed partial class MembershipDriver : BackgroundService, IHostedLifecycleService
 {
     public const string JoinRefused = "joining.refused";
 
@@ -220,10 +220,7 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
         {
             if (exception is not OperationCanceledException)
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation(exception, "The membership loop of {ReplicaId} stopped; a call that failed after the stop began is not retried.", replicaId);
-                }
+                LogLoopStoppedOnFailure(logger, exception, replicaId);
             }
         }
     }
@@ -282,10 +279,7 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
                         gate.Readiness.Clear(JoinRefused);
                         gate.Readiness.Clear(JoinUnanswered);
                         renewal.Restart();
-                        if (logger.IsEnabled(LogLevel.Information))
-                        {
-                            logger.LogInformation("Replica {ReplicaId} joined with epoch {Epoch} on timeline {Timeline}.", replicaId, joined.Epoch, joined.Timeline);
-                        }
+                        LogJoined(logger, replicaId, joined.Epoch, joined.Timeline);
                     }
 
                     return;
@@ -362,4 +356,10 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The membership loop of {ReplicaId} stopped; a call that failed after the stop began is not retried.")]
+    private static partial void LogLoopStoppedOnFailure(ILogger logger, Exception exception, string replicaId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replica {ReplicaId} joined with epoch {Epoch} on timeline {Timeline}.")]
+    private static partial void LogJoined(ILogger logger, string replicaId, long epoch, long timeline);
 }

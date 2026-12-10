@@ -21,7 +21,7 @@ internal sealed class CommandHandlers(IReadOnlyDictionary<string, (IDurableComma
     public InDoubtPolicy? PolicyOf(string kind) => byKind.TryGetValue(kind, out var found) ? found.InDoubt : null;
 }
 
-internal sealed class CommandPickup : IHostedService, IDisposable
+internal sealed partial class CommandPickup : IHostedService, IDisposable
 {
     private readonly ICommandRows rows;
     private readonly ICommandTenures tenures;
@@ -242,17 +242,11 @@ internal sealed class CommandPickup : IHostedService, IDisposable
         }
         catch (OwnershipLostException exception)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(exception, "{Kind}/{Key}: the tenure ended under a command; the next owner classifies it.", tenure.Kind, tenure.Key);
-            }
+            LogTenureEndedUnderCommand(logger, exception, tenure.Kind, tenure.Key);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == "command_one_taken")
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("{Kind}/{Key}: a take lost the race for the key's one taken command (command_one_taken); the next poll reads again.", tenure.Kind, tenure.Key);
-            }
+            LogTakeLostRace(logger, tenure.Kind, tenure.Key);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !token.IsCancellationRequested)
         {
@@ -260,10 +254,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            if (logger.IsEnabled(LogLevel.Debug))
-            {
-                logger.LogDebug(exception, "{Kind}/{Key}: the command step ended with the tenure or the host.", tenure.Kind, tenure.Key);
-            }
+            LogCommandStepEnded(logger, exception, tenure.Kind, tenure.Key);
         }
     }
 
@@ -370,10 +361,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
                 state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Failed);
                 if (end != HandlerEnd.Abandoned)
                 {
-                    if (logger.IsEnabled(LogLevel.Information))
-                    {
-                        logger.LogInformation(handling.Exception, "{Kind}/{Key}: the handler of command {Id} ended after the tenure's or the host's stop was requested; the command stays taken.", tenure.Kind, tenure.Key, row.Id);
-                    }
+                    LogHandlerEndedAfterStop(logger, handling.Exception, tenure.Kind, tenure.Key, row.Id);
                 }
 
                 _ = handling.ContinueWith(
@@ -386,10 +374,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
                         }
                         else if (t.IsCanceled)
                         {
-                            if (pickup.logger.IsEnabled(LogLevel.Debug))
-                            {
-                                pickup.logger.LogDebug("{Kind}/{Key}: the handler of command {Id}, abandoned by the stop, ended cancelled.", kind, key, id);
-                            }
+                            LogAbandonedHandlerCancelled(pickup.logger, kind, key, id);
                         }
 
                         pickup.Nudge();
@@ -452,10 +437,7 @@ internal sealed class CommandPickup : IHostedService, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
-            if (logger.IsEnabled(LogLevel.Debug))
-            {
-                logger.LogDebug(exception, "The completion nudge for {Kind}/{Key} was not published; the waiting callers poll.", kind, key);
-            }
+            LogCompletionNudgeNotPublished(logger, exception, kind, key);
         }
     }
 
@@ -547,4 +529,22 @@ internal sealed class CommandPickup : IHostedService, IDisposable
 
         public CommandOutcome? Outcome { get; set; }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key}: the tenure ended under a command; the next owner classifies it.")]
+    private static partial void LogTenureEndedUnderCommand(ILogger logger, Exception exception, string kind, string key);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key}: a take lost the race for the key's one taken command (command_one_taken); the next poll reads again.")]
+    private static partial void LogTakeLostRace(ILogger logger, string kind, string key);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Kind}/{Key}: the command step ended with the tenure or the host.")]
+    private static partial void LogCommandStepEnded(ILogger logger, Exception exception, string kind, string key);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key}: the handler of command {Id} ended after the tenure's or the host's stop was requested; the command stays taken.")]
+    private static partial void LogHandlerEndedAfterStop(ILogger logger, Exception? exception, string kind, string key, long id);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Kind}/{Key}: the handler of command {Id}, abandoned by the stop, ended cancelled.")]
+    private static partial void LogAbandonedHandlerCancelled(ILogger logger, string kind, string key, long id);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The completion nudge for {Kind}/{Key} was not published; the waiting callers poll.")]
+    private static partial void LogCompletionNudgeNotPublished(ILogger logger, Exception exception, string kind, string key);
 }

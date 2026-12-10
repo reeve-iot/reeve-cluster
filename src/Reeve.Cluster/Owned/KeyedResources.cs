@@ -15,7 +15,7 @@ internal interface ICreatorRows
     Task<bool> ClearAsync(string kind, string key, OwnedRow expected, CancellationToken cancellationToken);
 }
 
-internal sealed class KeyedResources : IKeyedResources
+internal sealed partial class KeyedResources : IKeyedResources
 {
     private readonly Dictionary<string, UnitKind> kinds;
     private readonly ICreatorRows rows;
@@ -92,7 +92,9 @@ internal sealed class KeyedResources : IKeyedResources
             {
                 if (logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation("{Kind}/{Key} created under tenure {Token} ({Condition} before).", LogText.Safe(kind), LogText.Safe(key), token, read.Condition);
+                    var safeKind = LogText.Safe(kind);
+                    var safeKey = LogText.Safe(key);
+                    LogCreated(logger, safeKind, safeKey, token, read.Condition);
                 }
                 nudge();
                 return CreateOutcome.Created;
@@ -121,7 +123,9 @@ internal sealed class KeyedResources : IKeyedResources
             {
                 if (logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation("{Kind}/{Key} cleaned up: the orphaned row of {Owner} is free.", LogText.Safe(kind), LogText.Safe(key), read.Row.Value.OwnerReplica);
+                    var safeKind = LogText.Safe(kind);
+                    var safeKey = LogText.Safe(key);
+                    LogOrphanedRowCleanedUp(logger, safeKind, safeKey, read.Row.Value.OwnerReplica);
                 }
                 return true;
             }
@@ -146,4 +150,10 @@ internal sealed class KeyedResources : IKeyedResources
     private long? ServingEpoch() => gate.CheckServing() is { IsServing: true, Epoch: { } epoch } ? epoch : null;
 
     private CancellationTokenSource Timer() => new(options.FencedTransactionTimeout + TimeSpan.FromSeconds(2), time);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} created under tenure {Token} ({Condition} before).")]
+    private static partial void LogCreated(ILogger logger, string kind, string key, long? token, Reeve.Cluster.Owned.OwnedCondition condition);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} cleaned up: the orphaned row of {Owner} is free.")]
+    private static partial void LogOrphanedRowCleanedUp(ILogger logger, string kind, string key, string? owner);
 }

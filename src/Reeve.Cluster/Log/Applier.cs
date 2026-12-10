@@ -29,7 +29,7 @@ internal enum PassOutcome
 
 internal sealed record ApplierStatus(Cursor Cursor, long? Generation, long? ObservedHead, TimeSpan? StalledFor, string? FailingType, long FirstUnappliedSeq);
 
-internal sealed class Applier : IMemberLoad, IDisposable
+internal sealed partial class Applier : IMemberLoad, IDisposable
 {
     public const string LoadFailedReason = "loading.failed";
 
@@ -391,12 +391,7 @@ internal sealed class Applier : IMemberLoad, IDisposable
         if (!first && !snapshot.CursorValid)
         {
             ClusterDiagnostics.InvalidCursorReloads.Add(1);
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "The local cursor {Cursor} names no entry of the log, whose head is {Head}: the log was rewound or retention passed the cursor, and the pass reloads every type in full.",
-                    local.Seq, snapshot.Head.Seq);
-            }
+            LogCursorNamesNoEntry(logger, local.Seq, snapshot.Head.Seq);
         }
 
         if (full && !first)
@@ -457,21 +452,12 @@ internal sealed class Applier : IMemberLoad, IDisposable
 
         if (kept.Count > 0)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "The reload keeps the state of {Kept}: an open skip covers every entry of it after the cursor {Cursor}.", kept, local.Seq);
-            }
+            LogReloadKeepsState(logger, kept, local.Seq);
         }
 
         if (reloaded.Count > 0)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "The reload reconciles {Reloaded} although an open skip covers every entry of it after the cursor {Cursor}: a type it depends on is reconciled.",
-                    reloaded, local.Seq);
-            }
+            LogReloadReconcilesDespiteOpenSkip(logger, reloaded, local.Seq);
         }
 
         if (first)
@@ -720,10 +706,7 @@ internal sealed class Applier : IMemberLoad, IDisposable
     private async Task BackoffAsync(int failures, CancellationToken cancellationToken)
     {
         var delay = ApplierFailureRules.BeforeStallDeadline(ApplierFailureRules.RetryDelay(failures, pollInterval, retryCap), stall.Left - reconcileTimeout);
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("The applier retries in {Delay}, after {Failures} failed or stalled passes in a row.", delay, failures);
-        }
+        LogApplierRetries(logger, delay, failures);
         await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
         await points.ReachAsync(LogFaultPoints.BeforeBackoffRetry, cancellationToken).ConfigureAwait(false);
     }
@@ -839,9 +822,21 @@ internal sealed class Applier : IMemberLoad, IDisposable
         public ValueTask DisposeAsync() =>
             Interlocked.Exchange(ref disposed, 1) == 0 ? connection.DisposeAsync() : ValueTask.CompletedTask;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The local cursor {Cursor} names no entry of the log, whose head is {Head}: the log was rewound or retention passed the cursor, and the pass reloads every type in full.")]
+    private static partial void LogCursorNamesNoEntry(ILogger logger, long cursor, long head);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The reload keeps the state of {Kept}: an open skip covers every entry of it after the cursor {Cursor}.")]
+    private static partial void LogReloadKeepsState(ILogger logger, System.Collections.Generic.IReadOnlyList<string> kept, long cursor);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The reload reconciles {Reloaded} although an open skip covers every entry of it after the cursor {Cursor}: a type it depends on is reconciled.")]
+    private static partial void LogReloadReconcilesDespiteOpenSkip(ILogger logger, System.Collections.Generic.IReadOnlyList<string> reloaded, long cursor);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The applier retries in {Delay}, after {Failures} failed or stalled passes in a row.")]
+    private static partial void LogApplierRetries(ILogger logger, System.TimeSpan delay, int failures);
 }
 
-internal sealed class ApplierStopParticipant(Applier applier) : IFenceParticipant
+internal sealed partial class ApplierStopParticipant(Applier applier) : IFenceParticipant
 {
     public FenceStep Step => FenceStep.StopApplier;
 

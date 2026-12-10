@@ -12,7 +12,7 @@ using Reeve.Cluster.Wakeup;
 
 namespace Reeve.Cluster.Owned;
 
-internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures, ICommandTenures
+internal sealed partial class UnitRuntime : IHostedService, IDisposable, IRunningTenures, ICommandTenures
 {
     private static readonly TimeSpan InitialStartRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaximumStartRetryDelay = TimeSpan.FromSeconds(60);
@@ -295,14 +295,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
                     {
                         logs.Add(() =>
                         {
-                            if (logger.IsEnabled(LogLevel.Information))
-                            {
-                                logger.LogInformation(
-                                    "{Kind}/{Key} tenure {Token} is released without starting: this replica does not pass the kind's eligibility filter.",
-                                    read.Kind,
-                                    read.Key,
-                                    read.Token);
-                            }
+                            LogReleasedWithoutStarting(logger, read.Kind, read.Key, read.Token);
                         });
                     }
 
@@ -427,11 +420,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
                 using var bound = Bound(cancellationToken);
                 if (await rows.TakeAsync(row.Kind, row.Key, row.Row, replicaId, epoch, bound.Token).ConfigureAwait(false) is { } token)
                 {
-                    if (logger.IsEnabled(LogLevel.Information))
-                    {
-                        logger.LogInformation(
-                            "{Kind}/{Key} adopted from {Owner} epoch {OwnerEpoch} under tenure {Token}.", row.Kind, row.Key, row.Row.OwnerReplica, row.Row.OwnerEpoch, token);
-                    }
+                    LogAdopted(logger, row.Kind, row.Key, row.Row.OwnerReplica, row.Row.OwnerEpoch, token);
                 }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -447,26 +436,9 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
         {
             if (tenure.IsRunning && row.ReleaseRequested)
             {
-                logs.Add(() =>
-                {
-                    if (!logger.IsEnabled(LogLevel.Information))
-                    {
-                        return;
-                    }
-
-                    if (givenUp)
-                    {
-                        logger.LogInformation(
-                            "{Kind}/{Key} tenure {Token}: this replica no longer passes the kind's eligibility filter; the unit is stopped and its row released.",
-                            row.Kind,
-                            row.Key,
-                            row.Token);
-                    }
-                    else
-                    {
-                        logger.LogInformation("A release of {Kind}/{Key} tenure {Token} is requested; the unit is stopped.", row.Kind, row.Key, row.Token);
-                    }
-                });
+                logs.Add(givenUp
+                    ? () => LogStoppedAndReleasedNoLongerEligible(logger, row.Kind, row.Key, row.Token)
+                    : () => LogStoppedOnReleaseRequest(logger, row.Kind, row.Key, row.Token));
                 stops.Add((Stop(tenure), true));
             }
             else if (tenure.Release is { IsCompleted: true })
@@ -568,10 +540,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
             }
         }
 
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("{Kind}/{Key} tenure {Token} acquired; the unit starts.", row.Kind, row.Key, row.Token);
-        }
+        LogAcquired(logger, row.Kind, row.Key, row.Token);
         _ = Task.Run(() => RunAcquiredAsync(tenure), CancellationToken.None);
     }
 
@@ -705,10 +674,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
             using var bound = Bound(cancellationToken);
             if (!await rows.ReleaseAsync(kind, key, replicaId, epoch, token, bound.Token).ConfigureAwait(false))
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation("The release of {Kind}/{Key} tenure {Token} found the row no longer this tenure's.", kind, key, token);
-                }
+                LogReleaseFoundRowChanged(logger, kind, key, token);
             }
 
             return true;
@@ -918,10 +884,7 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
                 throw new OwnershipLostException($"The row of {kind.Kind}/{key} is no longer tenure {token}: nothing was ended.");
             }
 
-            if (runtime.logger.IsEnabled(LogLevel.Information))
-            {
-                runtime.logger.LogInformation("{Kind}/{Key} tenure {Token} ended by its unit; the row stays as the key's tombstone.", kind.Kind, key, token);
-            }
+            LogEndedByUnit(runtime.logger, kind.Kind, key, token);
         }
 
         private void CheckOwner()
@@ -938,6 +901,27 @@ internal sealed class UnitRuntime : IHostedService, IDisposable, IRunningTenures
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} tenure {Token}: this replica no longer passes the kind's eligibility filter; the unit is stopped and its row released.")]
+    private static partial void LogStoppedAndReleasedNoLongerEligible(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A release of {Kind}/{Key} tenure {Token} is requested; the unit is stopped.")]
+    private static partial void LogStoppedOnReleaseRequest(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} tenure {Token} is released without starting: this replica does not pass the kind's eligibility filter.")]
+    private static partial void LogReleasedWithoutStarting(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} adopted from {Owner} epoch {OwnerEpoch} under tenure {Token}.")]
+    private static partial void LogAdopted(ILogger logger, string kind, string key, string? owner, long? ownerEpoch, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} tenure {Token} acquired; the unit starts.")]
+    private static partial void LogAcquired(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The release of {Kind}/{Key} tenure {Token} found the row no longer this tenure's.")]
+    private static partial void LogReleaseFoundRowChanged(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}/{Key} tenure {Token} ended by its unit; the row stays as the key's tombstone.")]
+    private static partial void LogEndedByUnit(ILogger logger, string kind, string key, long token);
 }
 
 internal sealed class UnitFenceParticipant(UnitRuntime runtime) : IFenceParticipant
@@ -948,7 +932,7 @@ internal sealed class UnitFenceParticipant(UnitRuntime runtime) : IFenceParticip
         new(runtime.StopAllAsync(drain: false, cancellationToken));
 }
 
-internal sealed class UnitDrainParticipant(UnitRuntime runtime) : IDrainParticipant
+internal sealed partial class UnitDrainParticipant(UnitRuntime runtime) : IDrainParticipant
 {
     public DrainStep Step => DrainStep.ReleaseUnits;
 
