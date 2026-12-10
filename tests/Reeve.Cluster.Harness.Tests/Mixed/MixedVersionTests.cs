@@ -21,7 +21,7 @@ public sealed class MixedVersionTests(StackFixture stack, ITestOutputHelper outp
 
             foreach (var (writer, reader) in new[] { (o1, n1), (n1, o1) })
             {
-                await using var lag = await rig.LagApplyAsync(reader);
+                await using var lag = await MixedRig.LagApplyAsync(reader);
                 var name = $"from-{writer.Id}";
                 Assert.Equal(HttpStatusCode.OK, await writer.PutFlagAsync(name, true));
                 Assert.True(await reader.AppliedFlagAsync(name), $"{reader.Id} had not applied the flag {writer.Id} acknowledged");

@@ -125,7 +125,10 @@ internal sealed class ReplicationMonitor(
                     finding.Settings.SynchronousCommit);
                 break;
             default:
-                logger.LogInformation("The synchronous-replication check passes again ({Outcome}).", finding.Outcome);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("The synchronous-replication check passes again ({Outcome}).", finding.Outcome);
+                }
                 break;
         }
     }

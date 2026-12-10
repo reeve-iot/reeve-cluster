@@ -282,7 +282,10 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
             var wait = decision.Action == RejoinAction.AwaitBackoff ? decision.Wait : options.RenewInterval;
             if (decision.Action == RejoinAction.AwaitBackoff)
             {
-                logger.LogInformation("Epoch {Epoch} lasted {Span}; the rejoin waits {Wait}.", fence.Epoch, fence.Span, wait);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Epoch {Epoch} lasted {Span}; the rejoin waits {Wait}.", fence.Epoch, fence.Span, wait);
+                }
             }
 
             await Task.WhenAny(Task.Delay(wait, time, stopping.Token), changed).ConfigureAwait(false);
@@ -301,7 +304,10 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
         {
             if (!stopping.IsCancellationRequested)
             {
-                logger.LogDebug(exception, "The rejoin read of {ReplicaId} got no answer; retrying.", replicaId);
+                if (logger.IsEnabled(LogLevel.Debug))
+                {
+                    logger.LogDebug(exception, "The rejoin read of {ReplicaId} got no answer; retrying.", replicaId);
+                }
             }
 
             return null;
@@ -316,7 +322,10 @@ internal sealed class FenceCoordinator : IHostedService, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogDebug(exception, "Fault point {Point} threw; the fence goes on.", point.Name);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug(exception, "Fault point {Point} threw; the fence goes on.", point.Name);
+            }
         }
     }
 

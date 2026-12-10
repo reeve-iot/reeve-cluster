@@ -20,7 +20,7 @@ public sealed class FlightCommitTests : IClassFixture<PostgresFixture>, IAsyncLi
 
     public ValueTask DisposeAsync() => new ValueTask(SyncStandby.SetAsync(postgres, string.Empty));
 
-    private async Task<string> CommitSynchronouslyAsync(PrimitivesRig rig)
+    private static async Task<string> CommitSynchronouslyAsync(PrimitivesRig rig)
     {
         var database = new NpgsqlConnectionStringBuilder(rig.Claims.Db.ConnectionString).Database!;
         await rig.Claims.ExecAsync($"ALTER DATABASE \"{database}\" SET synchronous_commit = on");

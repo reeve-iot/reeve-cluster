@@ -14,9 +14,9 @@ public sealed class RedisClaimStoreTests
 
     private RedisClaimStore Store() => new(redis.Database, "p:");
 
-    private string Value(Guid held, string holder) => held.ToString("N") + ":" + holder;
+    private static string Value(Guid held, string holder) => held.ToString("N") + ":" + holder;
 
-    private string Watched(string space, Guid held, string holder) => $"WHEN {{p:{space}:k}}:token == {Value(held, holder)}";
+    private static string Watched(string space, Guid held, string holder) => $"WHEN {{p:{space}:k}}:token == {Value(held, holder)}";
 
     [Fact]
     public async Task A_claim_grant_is_one_native_SET_NX_PX_with_the_token_and_the_holder_in_the_value_and_opens_no_transaction()

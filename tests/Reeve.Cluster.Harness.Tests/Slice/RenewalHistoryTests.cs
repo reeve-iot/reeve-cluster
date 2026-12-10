@@ -60,7 +60,7 @@ public sealed class RenewalHistoryTests(StackFixture stack, ITestOutputHelper ou
         var r1 = await rig.StartAsync("r1", SliceApp.Spec(LibraryDefaults, o => o.RejoinBackoff = TimeSpan.FromSeconds(2)));
         await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving);
         var options = r1.Options;
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         await SliceRig.UntilAsync(() => Task.FromResult(Renewals.Successful(rig.Run, r1).Count >= 2), "two renewals on record");
 
         if (late)
@@ -172,7 +172,7 @@ public sealed class RenewalHistoryTests(StackFixture stack, ITestOutputHelper ou
         var deadline = Renewals.Seconds(r1, last.T0) + (options.LeaseTtl - options.SafetyMargin).TotalSeconds;
         var fenceStart = Renewals.Seconds(r1, last.T0) + (options.LeaseTtl - options.SafetyMargin - options.StopBudget).TotalSeconds;
         var resumeAt = fenceStart + 1;
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         while (Renewals.Seconds(r1, r1.Clock.GetTimestamp()) < resumeAt)
         {
             await Task.Delay(50);
@@ -214,7 +214,7 @@ public sealed class RenewalHistoryTests(StackFixture stack, ITestOutputHelper ou
         var r1 = await rig.StartAsync("r1", SliceApp.Spec(clockRate: rate));
         await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving);
         var options = r1.Options;
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         Assert.True(options.StopBudget > options.SafetyMargin / 2);
         await SliceRig.UntilAsync(() => Task.FromResult(Renewals.Successful(rig.Run, r1).Count >= 2), "two renewals on record");
 

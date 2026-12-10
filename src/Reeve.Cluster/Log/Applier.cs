@@ -391,9 +391,12 @@ internal sealed class Applier : IMemberLoad, IDisposable
         if (!first && !snapshot.CursorValid)
         {
             ClusterDiagnostics.InvalidCursorReloads.Add(1);
-            logger.LogInformation(
-                "The local cursor {Cursor} names no entry of the log, whose head is {Head}: the log was rewound or retention passed the cursor, and the pass reloads every type in full.",
-                local.Seq, snapshot.Head.Seq);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "The local cursor {Cursor} names no entry of the log, whose head is {Head}: the log was rewound or retention passed the cursor, and the pass reloads every type in full.",
+                    local.Seq, snapshot.Head.Seq);
+            }
         }
 
         if (full && !first)
@@ -454,15 +457,21 @@ internal sealed class Applier : IMemberLoad, IDisposable
 
         if (kept.Count > 0)
         {
-            logger.LogInformation(
-                "The reload keeps the state of {Kept}: an open skip covers every entry of it after the cursor {Cursor}.", kept, local.Seq);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "The reload keeps the state of {Kept}: an open skip covers every entry of it after the cursor {Cursor}.", kept, local.Seq);
+            }
         }
 
         if (reloaded.Count > 0)
         {
-            logger.LogInformation(
-                "The reload reconciles {Reloaded} although an open skip covers every entry of it after the cursor {Cursor}: a type it depends on is reconciled.",
-                reloaded, local.Seq);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "The reload reconciles {Reloaded} although an open skip covers every entry of it after the cursor {Cursor}: a type it depends on is reconciled.",
+                    reloaded, local.Seq);
+            }
         }
 
         if (first)
@@ -568,7 +577,7 @@ internal sealed class Applier : IMemberLoad, IDisposable
         return result;
     }
 
-    private async Task<Snapshot> ReadSnapshotAsync(NpgsqlTransaction transaction, Cursor local, CancellationToken cancellationToken)
+    private static async Task<Snapshot> ReadSnapshotAsync(NpgsqlTransaction transaction, Cursor local, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(SnapshotSql, transaction.Connection, transaction);
         command.Parameters.AddWithValue("seq", local.Seq);
@@ -711,7 +720,10 @@ internal sealed class Applier : IMemberLoad, IDisposable
     private async Task BackoffAsync(int failures, CancellationToken cancellationToken)
     {
         var delay = ApplierFailureRules.BeforeStallDeadline(ApplierFailureRules.RetryDelay(failures, pollInterval, retryCap), stall.Left - reconcileTimeout);
-        logger.LogInformation("The applier retries in {Delay}, after {Failures} failed or stalled passes in a row.", delay, failures);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("The applier retries in {Delay}, after {Failures} failed or stalled passes in a row.", delay, failures);
+        }
         await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
         await points.ReachAsync(LogFaultPoints.BeforeBackoffRetry, cancellationToken).ConfigureAwait(false);
     }

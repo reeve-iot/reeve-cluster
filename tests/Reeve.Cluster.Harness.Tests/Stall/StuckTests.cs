@@ -31,7 +31,7 @@ public sealed class StuckTests(StackFixture stack, ITestOutputHelper output)
         var r1 = await rig.StartAsync("r1", StallRig.Scripted());
         await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving, Limit);
         using var hang = r1.Reconcilers.HangNext(StallRig.Widget, Enum.Parse<HangMode>(mode));
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         var writeSequence = rig.Run.Events.Of("r1").Max(e => e.Sequence);
         try
         {
@@ -204,7 +204,7 @@ public sealed class StuckTests(StackFixture stack, ITestOutputHelper output)
             var r1 = await rig.StartAsync("r1", StallRig.Pooled(plan));
             await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving, Limit);
             plan.Hang = PoolHang.BoundedSleep;
-            var stalls = rig.Run.Stalls.Begin();
+            var stalls = HarnessRun.Stalls.Begin();
             await StallRig.UnitWriteAsync(r1, "bounded");
 
             await SliceRig.UntilAsync(

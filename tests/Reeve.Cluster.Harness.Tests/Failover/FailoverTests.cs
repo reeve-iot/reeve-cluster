@@ -271,7 +271,7 @@ public sealed class FailoverTests(ITestOutputHelper output)
 
         await rig.PutAsync(r2, "after", "2");
         await SliceRig.UntilAsync(
-            async () => await rig.Stack.Pair.QueryAsync(rig.Stack.Pair.Standby!, "SELECT coalesce(max(value), '') FROM slice_item WHERE id = 'after'", database: rig.Run.Database!.Name) == "2",
+            async () => await PostgresPair.QueryAsync(rig.Stack.Pair.Standby!, "SELECT coalesce(max(value), '') FROM slice_item WHERE id = 'after'", database: rig.Run.Database!.Name) == "2",
             "the old primary to replay the write",
             Limit);
 
@@ -292,7 +292,7 @@ public sealed class FailoverTests(ITestOutputHelper output)
         Func<CancellationToken, Task<TimeSpan>> move,
         (Reeve.Cluster.Harness.Timing.StallSpan Stalls, System.Diagnostics.Stopwatch Outage)? since = null)
     {
-        var (stalls, outage) = since ?? (rig.Run.Stalls.Begin(), System.Diagnostics.Stopwatch.StartNew());
+        var (stalls, outage) = since ?? (HarnessRun.Stalls.Begin(), System.Diagnostics.Stopwatch.StartNew());
         await move(CancellationToken.None);
         var options = sample.Options;
         var rides = options.LeaseTtl - options.SafetyMargin - options.StopBudget - options.RenewInterval - options.RenewTimeout;
@@ -312,15 +312,15 @@ public sealed class FailoverTests(ITestOutputHelper output)
         await using var cancelling = rig.CancelSyncWaits();
 
         await rig.LostCapturedWriteAsync(r1, 1, "lost-captured");
-        var appended = await rig.LostAppendAsync(r2, "lost", 40);
+        var appended = await FailoverRig.LostAppendAsync(r2, "lost", 40);
 
         foreach (var replica in new[] { r1, r2 })
         {
             await SliceRig.UntilAsync(() => Task.FromResult(FailoverApp.HeadOf(replica) >= appended), $"{replica.Id} to apply the lost Append", Limit);
         }
 
-        var skip = await rig.LostSkipOpenAsync(r1, appended + 1);
-        var covered = await rig.LostAppendAsync(r2, "covered", 1);
+        var skip = await FailoverRig.LostSkipOpenAsync(r1, appended + 1);
+        var covered = await FailoverRig.LostAppendAsync(r2, "covered", 1);
         Assert.True(skip > 0 && covered > appended);
 
         foreach (var replica in new[] { r1, r2 })

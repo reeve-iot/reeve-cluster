@@ -105,7 +105,7 @@ internal sealed class ProcessCluster : IAsyncDisposable
         SampleProcess started;
         try
         {
-            started = SampleProcess.Start(id, ports[id], link, options, Log, build?.AssemblyPath, build is null ? null : build.Environment(Run, link), arguments);
+            started = SampleProcess.Start(id, ports[id], link, options, Log, build?.AssemblyPath, build is null ? null : SampleBuild.Environment(Run, link), arguments);
         }
         catch
         {

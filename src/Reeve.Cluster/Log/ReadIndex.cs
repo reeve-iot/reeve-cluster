@@ -157,7 +157,10 @@ internal sealed class ReadIndex : IDisposable
                 }
                 else
                 {
-                    logger.LogDebug("The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}.", head, timeout);
+                    if (logger.IsEnabled(LogLevel.Debug))
+                    {
+                        logger.LogDebug("The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}.", head, timeout);
+                    }
                 }
 
                 return new ReadIndexResult(ReadIndexOutcome.Behind, null, null);
@@ -238,7 +241,10 @@ internal sealed class ReadIndex : IDisposable
         Emit(LogActions.QRead, request, (ObservationKeys.Generation, id), (ObservationKeys.Head, generation.Head));
         if (Interlocked.Exchange(ref behind, 0) is var answered and > 0)
         {
-            logger.LogInformation("The read index caught up again at head {Head}, after {Behind} requests answered replica_behind.", generation.Head, answered);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("The read index caught up again at head {Head}, after {Behind} requests answered replica_behind.", generation.Head, answered);
+            }
         }
 
         return new ReadIndexResult(ReadIndexOutcome.Pinned, generation, null);

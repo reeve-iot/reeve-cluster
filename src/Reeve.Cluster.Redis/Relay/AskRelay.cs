@@ -340,7 +340,10 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         var refused = Interlocked.Increment(ref refusedSinceWarning);
         if (last != long.MinValue && time.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1))
         {
-            logger.LogDebug("Ignored an Ask request: {Why}.", why);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("Ignored an Ask request: {Why}.", why);
+            }
             return;
         }
 
@@ -368,7 +371,10 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
             var taken = await cells.TakeAsync(request.RequestId, scope, answerBy.Token).ConfigureAwait(false);
             if (!AskRelayDecisions.StartsHandler(taken))
             {
-                logger.LogDebug("An Ask request was not taken here ({End}); no handler started.", taken);
+                if (logger.IsEnabled(LogLevel.Debug))
+                {
+                    logger.LogDebug("An Ask request was not taken here ({End}); no handler started.", taken);
+                }
                 return;
             }
 

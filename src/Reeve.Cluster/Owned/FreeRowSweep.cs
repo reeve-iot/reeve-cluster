@@ -51,7 +51,10 @@ internal sealed class FreeRowSweep(OwnedStore store, IOptions<ClusterOptions> op
 
         if (deleted > 0)
         {
-            logger.LogInformation("The free-row sweep deleted {Count} rows.", deleted);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("The free-row sweep deleted {Count} rows.", deleted);
+            }
         }
 
         return deleted;

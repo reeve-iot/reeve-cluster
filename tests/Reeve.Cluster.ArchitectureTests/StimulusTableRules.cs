@@ -5,7 +5,7 @@ using Reeve.Cluster.Harness.Stimuli;
 
 namespace Arch;
 
-public sealed class StimulusTableRules
+public sealed partial class StimulusTableRules
 {
     private static readonly (string Row, string PointAction)[] SharedPoints =
     [
@@ -187,7 +187,7 @@ public sealed class StimulusTableRules
     {
         var unnamed = StimulusTable.All
             .SelectMany(r => r.Points.Select(p => p.PlacedBy).Append(r.PlacedBy))
-            .Where(t => t is not null && !Regex.IsMatch(t, @"^\d+\.\d+$"))
+            .Where(t => t is not null && !DottedNumber().IsMatch(t))
             .ToList();
 
         Assert.Empty(unnamed);
@@ -260,4 +260,7 @@ public sealed class StimulusTableRules
 
         public static string Name() => nameof(OnlyNamed);
     }
+
+    [GeneratedRegex(@"^\d+\.\d+$")]
+    private static partial Regex DottedNumber();
 }

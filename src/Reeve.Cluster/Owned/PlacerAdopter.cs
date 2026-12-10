@@ -116,7 +116,10 @@ internal sealed class PlacerAdopter : IHostedService, IDisposable
         };
         if (token is not null)
         {
-            logger.LogInformation("This replica took the placer's row, tenure {Token} of epoch {Epoch}.", token, epoch);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("This replica took the placer's row, tenure {Token} of epoch {Epoch}.", token, epoch);
+            }
             runtime.Nudge();
         }
 

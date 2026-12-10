@@ -56,10 +56,10 @@ internal static class Placement
             }
         }
 
-        open.Sort((x, y) => (string.CompareOrdinal(x.Kind, y.Kind), string.CompareOrdinal(x.Key, y.Key)) switch
+        open.Sort((x, y) =>
         {
-            (0, var byKey) => byKey,
-            (var byKind, _) => byKind,
+            var byKind = string.CompareOrdinal(x.Kind, y.Kind);
+            return byKind != 0 ? byKind : string.CompareOrdinal(x.Key, y.Key);
         });
 
         var plan = new List<Assignment>();

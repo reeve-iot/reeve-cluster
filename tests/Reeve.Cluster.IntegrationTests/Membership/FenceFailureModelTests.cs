@@ -73,7 +73,7 @@ public sealed class FenceFailureModelTests(StackFixture fixture, ITestOutputHelp
         var fenced = OnFence(gate, out var subscription);
         using var _ = subscription;
 
-        var stalls = run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         await replica.Link!.Postgres.CutAsync();
 
         var (trigger, at, deadline) = await fenced.Task.WaitAsync(Wait);
@@ -110,7 +110,7 @@ public sealed class FenceFailureModelTests(StackFixture fixture, ITestOutputHelp
             var fenced = OnFence(gate, out var subscription);
             using (subscription)
             {
-                var stalls = run.Stalls.Begin();
+                var stalls = HarnessRun.Stalls.Begin();
                 await replica.Link!.Postgres.CutAsync();
                 var (trigger, step0, _) = await fenced.Task.WaitAsync(Wait);
                 Assert.Equal(FenceTrigger.FenceStart, trigger);

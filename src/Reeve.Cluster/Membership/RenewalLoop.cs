@@ -151,7 +151,10 @@ internal sealed class RenewalLoop : IAsyncDisposable
             {
                 if (!stopping.IsCancellationRequested)
                 {
-                    logger.LogDebug(exception, "Renewal attempt of epoch {Epoch} got no answer.", target.Epoch);
+                    if (logger.IsEnabled(LogLevel.Debug))
+                    {
+                        logger.LogDebug(exception, "Renewal attempt of epoch {Epoch} got no answer.", target.Epoch);
+                    }
                 }
             }
 
@@ -160,10 +163,13 @@ internal sealed class RenewalLoop : IAsyncDisposable
             var outcome = RenewalRules.Classify(answer, cancelRequested, elapsed, renewTimeout, gate.TimelineCheckDisabled && answer?.Timeline is { } answered ? answered : target.Timeline);
             if (cancelRequested && answer is { } late)
             {
-                logger.LogInformation(
-                    "Renewal attempt of epoch {Epoch} returned {Rows} row(s) after its cancel at RenewTimeout; it is not counted.",
-                    target.Epoch,
-                    late.RowsAffected);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "Renewal attempt of epoch {Epoch} returned {Rows} row(s) after its cancel at RenewTimeout; it is not counted.",
+                        target.Epoch,
+                        late.RowsAffected);
+                }
             }
 
             if (!stopping.IsCancellationRequested)

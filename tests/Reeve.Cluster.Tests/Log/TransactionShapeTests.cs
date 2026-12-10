@@ -7,7 +7,7 @@ using Reeve.Cluster.Slots;
 
 namespace Unit.Log;
 
-public sealed class TransactionShapeTests
+public sealed partial class TransactionShapeTests
 {
     private static readonly Dictionary<string, string[]> ModelShapes = new(StringComparer.Ordinal)
     {
@@ -87,7 +87,7 @@ public sealed class TransactionShapeTests
     {
         Assert.DoesNotContain("pg_advisory", MemberStore.JoinSql, StringComparison.Ordinal);
         Assert.DoesNotContain("setval", MemberStore.JoinSql, StringComparison.Ordinal);
-        var relations = Regex.Matches(MemberStore.JoinSql, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var relations = ReeveClusterRelation().Matches(MemberStore.JoinSql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(["member", "member_epoch"], relations.Order(StringComparer.Ordinal));
         Assert.Equal(["member"], ModelShapes["join"]);
     }
@@ -107,7 +107,7 @@ public sealed class TransactionShapeTests
         Assert.Equal(["claim"], ModelShapes[shape]);
         foreach (var statement in sql)
         {
-            var relations = Regex.Matches(statement, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var relations = ReeveClusterRelation().Matches(statement).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("claim", relations);
             Assert.Subset(new HashSet<string>(["claim", "member"], StringComparer.Ordinal), relations);
 
@@ -137,7 +137,7 @@ public sealed class TransactionShapeTests
         foreach (var statement in sql)
         {
             Assert.NotEmpty(statement);
-            var relations = Regex.Matches(statement, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var relations = ReeveClusterRelation().Matches(statement).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("claim", relations);
             Assert.Subset(new HashSet<string>(["claim", "member"], StringComparer.Ordinal), relations);
             Assert.DoesNotMatch(@"\bFOR\s+(UPDATE|SHARE|KEY\s+SHARE)\b", statement);
@@ -170,7 +170,7 @@ public sealed class TransactionShapeTests
         Assert.Contains("c.token = @token", sql, StringComparison.Ordinal);
         Assert.Contains("result_expires_at", sql, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b", sql);
-        var relations = Regex.Matches(sql, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var relations = ReeveClusterRelation().Matches(sql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(["claim", "claim_is"], relations.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("pg_advisory", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("change_log", sql, StringComparison.Ordinal);
@@ -186,7 +186,7 @@ public sealed class TransactionShapeTests
         foreach (var statement in sql)
         {
             Assert.NotEmpty(statement);
-            var relations = Regex.Matches(statement, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var relations = ReeveClusterRelation().Matches(statement).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("claim", relations);
             Assert.Subset(new HashSet<string>(["claim", "member"], StringComparer.Ordinal), relations);
             Assert.DoesNotMatch(@"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b", statement);
@@ -212,7 +212,7 @@ public sealed class TransactionShapeTests
     {
         var sql = BudgetStore.ConsumeSql;
         Assert.Equal(["budget"], ModelShapes["budget"]);
-        var relations = Regex.Matches(sql, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var relations = ReeveClusterRelation().Matches(sql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(["budget", "budget_id"], relations.Order(StringComparer.Ordinal));
         Assert.Contains("clock_timestamp()", sql, StringComparison.Ordinal);
         Assert.Contains("ON CONFLICT", sql, StringComparison.Ordinal);
@@ -226,7 +226,7 @@ public sealed class TransactionShapeTests
     {
         var sql = CounterStore.IncrementSql;
         Assert.Equal(["counter"], ModelShapes["counter"]);
-        var relations = Regex.Matches(sql, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var relations = ReeveClusterRelation().Matches(sql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(["counter"], relations.Order(StringComparer.Ordinal));
         Assert.Contains("ON CONFLICT", sql, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b", sql);
@@ -252,7 +252,7 @@ public sealed class TransactionShapeTests
         Assert.Contains("reeve_cluster.slot_lock(@key, @timeline)", SlotStore.LockSql, StringComparison.Ordinal);
         foreach (var statement in new[] { SlotStore.ReacquireSql, SlotStore.DeleteInvalidSql, SlotStore.InsertSql })
         {
-            var relations = Regex.Matches(statement, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var relations = ReeveClusterRelation().Matches(statement).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("slot", relations);
             Assert.Subset(new HashSet<string>(["slot", "member"], StringComparer.Ordinal), relations);
             Assert.DoesNotMatch(@"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b", statement);
@@ -291,7 +291,7 @@ public sealed class TransactionShapeTests
     {
         foreach (var update in new[] { SlotStore.ReacquireSql, SlotStore.RenewSql })
         {
-            var set = Regex.Match(update, @"\bSET\s+(?<assign>.*?)\s+(WHERE|FROM)\b", RegexOptions.Singleline);
+            var set = SetAssignment().Match(update);
             Assert.True(set.Success);
             Assert.Matches(@"^expires_at\s*=\s*clock_timestamp\(\)\s*\+\s*@ttl$", set.Groups["assign"].Value.Trim());
         }
@@ -317,7 +317,7 @@ public sealed class TransactionShapeTests
     {
         var read = SlotStore.HoldersSql;
         Assert.StartsWith("SELECT ", read.TrimStart(), StringComparison.Ordinal);
-        var relations = Regex.Matches(read, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var relations = ReeveClusterRelation().Matches(read).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         Assert.True(relations.SetEquals(["slot", "member"]), string.Join(", ", relations));
         Assert.Contains("s.key = @key", read, StringComparison.Ordinal);
         Assert.Contains(SlotStore.ValidRow, read, StringComparison.Ordinal);
@@ -336,7 +336,7 @@ public sealed class TransactionShapeTests
         Assert.Equal(["slot"], ModelShapes["slotRelease"]);
         foreach (var statement in new[] { SlotStore.ReleaseSql, SlotStore.ReleaseAnySql })
         {
-            var relations = Regex.Matches(statement, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            var relations = ReeveClusterRelation().Matches(statement).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
             Assert.Equal(["slot"], relations);
             Assert.DoesNotMatch(@"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b", statement);
             Assert.DoesNotContain("expires_at", statement, StringComparison.Ordinal);
@@ -466,7 +466,7 @@ public sealed class TransactionShapeTests
     }
 
     private static string[] Relations(string sql) =>
-        [.. Regex.Matches(sql, @"reeve_cluster\.(\w+)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        [.. ReeveClusterRelation().Matches(sql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     [Fact]
     public void I4_the_claim_read_takes_no_lock_and_the_grant_never_enlists_in_the_callers_transaction()
@@ -529,4 +529,10 @@ public sealed class TransactionShapeTests
 
         return false;
     }
+
+    [GeneratedRegex(@"reeve_cluster\.(\w+)")]
+    private static partial Regex ReeveClusterRelation();
+
+    [GeneratedRegex(@"\bSET\s+(?<assign>.*?)\s+(WHERE|FROM)\b", RegexOptions.Singleline)]
+    private static partial Regex SetAssignment();
 }

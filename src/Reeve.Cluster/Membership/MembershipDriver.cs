@@ -220,7 +220,10 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
         {
             if (exception is not OperationCanceledException)
             {
-                logger.LogInformation(exception, "The membership loop of {ReplicaId} stopped; a call that failed after the stop began is not retried.", replicaId);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(exception, "The membership loop of {ReplicaId} stopped; a call that failed after the stop began is not retried.", replicaId);
+                }
             }
         }
     }
@@ -240,51 +243,55 @@ internal sealed class MembershipDriver : BackgroundService, IHostedLifecycleServ
         while (gate.Phase == ReplicaPhase.Starting)
         {
             await points.ReachAsync(MembershipFaultPoints.JoinBefore, cancellationToken).ConfigureAwait(false);
-            using var joinLock = await capabilities.EnterJoinAsync(cancellationToken).ConfigureAwait(false);
-            var cursor = load.Cursor;
-            var request = new JoinRequest(replicaId, options.LeaseTtl, identity with { Capabilities = capabilities.Current }, cursor.Seq, cursor.Token);
-            var t0 = gate.Now;
-            JoinAnswer? answer = null;
             Exception? failure = null;
-            using (var bound = new CancellationTokenSource(options.RenewTimeout, time))
-            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, bound.Token))
+            using (await capabilities.EnterJoinAsync(cancellationToken).ConfigureAwait(false))
             {
-                try
+                var cursor = load.Cursor;
+                var request = new JoinRequest(replicaId, options.LeaseTtl, identity with { Capabilities = capabilities.Current }, cursor.Seq, cursor.Token);
+                var t0 = gate.Now;
+                JoinAnswer? answer = null;
+                using (var bound = new CancellationTokenSource(options.RenewTimeout, time))
+                using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, bound.Token))
                 {
-                    answer = await store.JoinAsync(request, linked.Token).ConfigureAwait(false);
+                    try
+                    {
+                        answer = await store.JoinAsync(request, linked.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+                    {
+                        failure = exception;
+                    }
                 }
-                catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
-                {
-                    failure = exception;
-                }
-            }
 
-            if (answer is { } joined)
-            {
-                await points.ReachAsync(MembershipFaultPoints.JoinAfter, cancellationToken).ConfigureAwait(false);
-
-                if (joined.Epoch <= highestEpoch)
+                if (answer is { } joined)
                 {
-                    logger.LogCritical(
-                        "Replica {ReplicaId} was given epoch {Epoch}, at or below epoch {Highest} that this process held: the epoch sequence went back (a restore under a running replica, or a failover that lost the join). The process exits.",
-                        replicaId, joined.Epoch, highestEpoch);
-                    gate.ReportFatalFault($"epoch {joined.Epoch} at or below the held epoch {highestEpoch}");
+                    await points.ReachAsync(MembershipFaultPoints.JoinAfter, cancellationToken).ConfigureAwait(false);
+
+                    if (joined.Epoch <= highestEpoch)
+                    {
+                        logger.LogCritical(
+                            "Replica {ReplicaId} was given epoch {Epoch}, at or below epoch {Highest} that this process held: the epoch sequence went back (a restore under a running replica, or a failover that lost the join). The process exits.",
+                            replicaId, joined.Epoch, highestEpoch);
+                        gate.ReportFatalFault($"epoch {joined.Epoch} at or below the held epoch {highestEpoch}");
+                        return;
+                    }
+
+                    highestEpoch = joined.Epoch;
+                    if (gate.Joined(joined.Epoch, joined.Timeline, t0))
+                    {
+                        gate.Readiness.Clear(JoinRefused);
+                        gate.Readiness.Clear(JoinUnanswered);
+                        renewal.Restart();
+                        if (logger.IsEnabled(LogLevel.Information))
+                        {
+                            logger.LogInformation("Replica {ReplicaId} joined with epoch {Epoch} on timeline {Timeline}.", replicaId, joined.Epoch, joined.Timeline);
+                        }
+                    }
+
                     return;
                 }
-
-                highestEpoch = joined.Epoch;
-                if (gate.Joined(joined.Epoch, joined.Timeline, t0))
-                {
-                    gate.Readiness.Clear(JoinRefused);
-                    gate.Readiness.Clear(JoinUnanswered);
-                    renewal.Restart();
-                    logger.LogInformation("Replica {ReplicaId} joined with epoch {Epoch} on timeline {Timeline}.", replicaId, joined.Epoch, joined.Timeline);
-                }
-
-                return;
             }
 
-            joinLock.Dispose();
             if (failure is null)
             {
                 gate.Apply(MemberTrigger.JoinRefused);

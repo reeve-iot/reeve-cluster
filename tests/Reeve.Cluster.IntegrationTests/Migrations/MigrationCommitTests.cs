@@ -121,7 +121,7 @@ public sealed class MigrationCommitTests : IClassFixture<PostgresFixture>, IAsyn
 
     private Task UntilTheCommitWaitsAsync(string cs) => SyncStandby.UntilAWaiterAsync(postgres, new NpgsqlConnectionStringBuilder(cs).Database!);
 
-    private async Task<long> HistoryCountAsync(string cs)
+    private static async Task<long> HistoryCountAsync(string cs)
     {
         await using var connection = new NpgsqlConnection(cs);
         await connection.OpenAsync();

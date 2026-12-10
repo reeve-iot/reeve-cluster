@@ -68,7 +68,7 @@ internal sealed class PostgresPair : IAsyncDisposable
             .Build();
         await container.StartAsync(cancellationToken).ConfigureAwait(false);
         var pair = new PostgresPair(network, image, new PostgresNode(container, PrimaryAlias), log);
-        await pair.WaitForSqlAsync(pair.Primary, cancellationToken).ConfigureAwait(false);
+        await PostgresPair.WaitForSqlAsync(pair.Primary, cancellationToken).ConfigureAwait(false);
         pair.pgData = (await container.ExecAsync(["printenv", "PGDATA"], cancellationToken).ConfigureAwait(false)).Stdout.Trim();
         pair.Primary.DataDir = pair.pgData;
         return pair;
@@ -111,7 +111,7 @@ internal sealed class PostgresPair : IAsyncDisposable
         (await QueryAsync(Primary, "SELECT application_name || ' ' || state || ' ' || sync_state FROM pg_stat_replication ORDER BY 1", cancellationToken).ConfigureAwait(false))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    public async Task<string> QueryAsync(PostgresNode node, string sql, CancellationToken cancellationToken = default, string database = "postgres")
+    public static async Task<string> QueryAsync(PostgresNode node, string sql, CancellationToken cancellationToken = default, string database = "postgres")
     {
         var result = await node.Container.ExecAsync(["psql", "-U", "postgres", "-d", database, "-X", "-v", "ON_ERROR_STOP=1", "-tAc", sql], cancellationToken).ConfigureAwait(false);
         return result.ExitCode == 0
@@ -192,7 +192,7 @@ internal sealed class PostgresPair : IAsyncDisposable
         }
     }
 
-    private async Task ApplyModeAsync(PostgresNode node, StandbyMode mode, CancellationToken cancellationToken)
+    private static async Task ApplyModeAsync(PostgresNode node, StandbyMode mode, CancellationToken cancellationToken)
     {
         var sql = mode switch
         {
@@ -207,7 +207,7 @@ internal sealed class PostgresPair : IAsyncDisposable
     private Task WaitForPrimaryAsync(string countSql, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(async () => await QueryAsync(Primary, countSql, cancellationToken).ConfigureAwait(false) == "1", what, cancellationToken);
 
-    private async Task WaitForSqlAsync(PostgresNode node, CancellationToken cancellationToken) =>
+    private static async Task WaitForSqlAsync(PostgresNode node, CancellationToken cancellationToken) =>
         await WaitUntilAsync(
             async () =>
             {

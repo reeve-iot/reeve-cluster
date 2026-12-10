@@ -183,7 +183,10 @@ internal sealed class DrainCoordinator
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            logger.LogDebug(exception, "Fault point {Point} threw; the drain goes on.", point.Name);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug(exception, "Fault point {Point} threw; the drain goes on.", point.Name);
+            }
         }
     }
 

@@ -44,7 +44,10 @@ internal sealed class PlacerUnit : IOwnedUnit
     {
         var tenure = new Tenure(FencedTransactions.Owner(context), new PlacerMemory(options.StabilisationWindow, time));
         Volatile.Write(ref current, tenure);
-        logger.LogInformation("This replica is the placer, tenure {Token}.", context.Token);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("This replica is the placer, tenure {Token}.", context.Token);
+        }
         try
         {
             while (!stop.IsCancellationRequested)
@@ -59,7 +62,10 @@ internal sealed class PlacerUnit : IOwnedUnit
                 }
                 catch (OwnershipLostException exception)
                 {
-                    logger.LogInformation(exception, "The placer's pass was refused its tenure {Token}; the pass ends.", context.Token);
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        logger.LogInformation(exception, "The placer's pass was refused its tenure {Token}; the pass ends.", context.Token);
+                    }
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
@@ -126,8 +132,11 @@ internal sealed class PlacerUnit : IOwnedUnit
 
         if (stored)
         {
-            logger.LogInformation(
-                "The release of {Kind}/{Key} tenure {Token} is requested from {Owner}.", handover.Kind, handover.Key, handover.Token, handover.From);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "The release of {Kind}/{Key} tenure {Token} is requested from {Owner}.", handover.Kind, handover.Key, handover.Token, handover.From);
+            }
             await wakeups.PublishAsync(Wakeup.Wakeup.Nudge(WakeupKind.OwnerNudge, handover.From), cancellationToken).ConfigureAwait(false);
         }
 
@@ -165,16 +174,22 @@ internal sealed class PlacerUnit : IOwnedUnit
 
             if (token is null)
             {
-                logger.LogInformation(
-                    "{Kind}/{Key} was not assigned to {Target}: the row or the target changed since the pass read them.",
-                    assignment.Kind,
-                    assignment.Key,
-                    assignment.Target.ReplicaId);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "{Kind}/{Key} was not assigned to {Target}: the row or the target changed since the pass read them.",
+                        assignment.Kind,
+                        assignment.Key,
+                        assignment.Target.ReplicaId);
+                }
                 continue;
             }
 
             memory.Assigned((assignment.Kind, assignment.Key), token.Value, assignment.Target.ReplicaId);
-            logger.LogInformation("{Kind}/{Key} tenure {Token} is assigned to {Target}.", assignment.Kind, assignment.Key, token, assignment.Target.ReplicaId);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("{Kind}/{Key} tenure {Token} is assigned to {Target}.", assignment.Kind, assignment.Key, token, assignment.Target.ReplicaId);
+            }
             await wakeups.PublishAsync(Wakeup.Wakeup.Nudge(WakeupKind.OwnerNudge, assignment.Target.ReplicaId), stop).ConfigureAwait(false);
         }
 

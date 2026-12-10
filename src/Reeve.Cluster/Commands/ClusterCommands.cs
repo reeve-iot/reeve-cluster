@@ -106,7 +106,10 @@ internal sealed class ClusterCommands(
                 }
                 catch (Exception exception) when (exception is DbException or IOException or SocketException or TimeoutException && !CommandText.IsPermanent(exception))
                 {
-                    logger.LogDebug(exception, "The wait for {Kind}/{Key} could not read the command; it reads again.", LogText.Safe(kind), LogText.Safe(key));
+                    if (logger.IsEnabled(LogLevel.Debug))
+                    {
+                        logger.LogDebug(exception, "The wait for {Kind}/{Key} could not read the command; it reads again.", LogText.Safe(kind), LogText.Safe(key));
+                    }
                     read = (default, true);
                 }
 
@@ -163,7 +166,10 @@ internal sealed class ClusterCommands(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogDebug(exception, "The command nudge for {Kind} was not published; the owner's poll takes the command.", LogText.Safe(kind));
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug(exception, "The command nudge for {Kind} was not published; the owner's poll takes the command.", LogText.Safe(kind));
+            }
         }
     }
 }

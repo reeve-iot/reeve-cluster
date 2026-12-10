@@ -159,7 +159,7 @@ public sealed class MembershipReplayTests(StackFixture stack, ITestOutputHelper 
 
         var r1 = await rig.StartAsync("r1", ReplayApp.Spec(clockRate: rate));
         await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving);
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         await SliceRig.UntilAsync(() => Task.FromResult(Renewals.Successful(rig.Run, r1).Count >= 2), "two renewals on record");
 
         await r1.Link!.CutAsync();

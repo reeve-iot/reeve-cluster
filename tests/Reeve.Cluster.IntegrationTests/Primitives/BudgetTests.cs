@@ -8,7 +8,7 @@ using Reeve.Cluster.Harness.Containers;
 
 namespace Int.Primitives;
 
-public sealed class BudgetTests : IClassFixture<PostgresFixture>
+public sealed partial class BudgetTests : IClassFixture<PostgresFixture>
 {
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
 
@@ -154,7 +154,7 @@ public sealed class BudgetTests : IClassFixture<PostgresFixture>
     [InlineData(604_800_000_000L)]
     public async Task The_window_expression_gives_an_exact_multiple_of_the_period_at_every_instant_around_its_boundaries(long periodMicroseconds)
     {
-        var body = Regex.Match(BudgetStore.ConsumeSql, @"WITH w AS \((?<body>.*?)\),\s*fresh AS", RegexOptions.Singleline | RegexOptions.CultureInvariant).Groups["body"].Value;
+        var body = ConsumeBody().Match(BudgetStore.ConsumeSql).Groups["body"].Value;
         Assert.Contains("clock_timestamp()", body, StringComparison.Ordinal);
         const long Base = 1_793_000_000_000_000L;
         var first = Base / periodMicroseconds + 1;
@@ -278,4 +278,7 @@ public sealed class BudgetTests : IClassFixture<PostgresFixture>
         Assert.IsType<BudgetResult.NotServing>(await consume);
         Assert.Equal(0, await rig.BudgetIdsAsync("k"));
     }
+
+    [GeneratedRegex(@"WITH w AS \((?<body>.*?)\),\s*fresh AS", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex ConsumeBody();
 }

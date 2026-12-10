@@ -31,7 +31,7 @@ public sealed class TimelineReplayTests(ITestOutputHelper output)
         long lost;
         await using (rig.CancelSyncWaits())
         {
-            lost = await rig.LostAppendAsync(fleet[^1], "lost", 1);
+            lost = await FailoverRig.LostAppendAsync(fleet[^1], "lost", 1);
             foreach (var replica in fleet)
             {
                 await SliceRig.UntilAsync(() => Task.FromResult(FailoverApp.HeadOf(replica) >= lost), $"{replica.Id} to apply the lost entry", Limit);
@@ -40,7 +40,7 @@ public sealed class TimelineReplayTests(ITestOutputHelper output)
         }
 
         var before = rig.Run.Sequence.Next();
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         var outage = System.Diagnostics.Stopwatch.StartNew();
         await rig.Stack.FailOverAsync();
 

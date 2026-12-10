@@ -173,7 +173,7 @@ public sealed class KeyedResourceTests : IDisposable
         Assert.Equal(("conn", "a", "r1", Epoch, 10L), await rows.Releases.Reader.ReadAsync().AsTask().WaitAsync(Wait));
         await unit.LostReturned("a").WaitAsync(Wait);
         rows.Held = [];
-        await rows.UntilAsync(() => Task.FromResult(!runtime.Holds("conn", "a"))).WaitAsync(Wait);
+        await ScriptedUnitRows.UntilAsync(() => Task.FromResult(!runtime.Holds("conn", "a"))).WaitAsync(Wait);
         Assert.False(rows.Releases.Reader.TryRead(out _));
         await Assert.ThrowsAsync<OwnershipLostException>(() => started.Context.EndAsync());
     }
@@ -227,7 +227,7 @@ public sealed class KeyedResourceTests : IDisposable
         await unit.LostReturned("a").WaitAsync(Wait);
 
         rows.FailReleases = false;
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return rows.Releases.Reader.TryRead(out var again) && again.Token == 10;
@@ -235,7 +235,7 @@ public sealed class KeyedResourceTests : IDisposable
         Assert.False(unit.Acquired.Reader.TryRead(out var restarted), $"The ended unit started again: {restarted}.");
 
         rows.Held = [];
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return !runtime.Holds("conn", "a");
@@ -256,7 +256,7 @@ public sealed class KeyedResourceTests : IDisposable
         Assert.Equal(10L, await NextReleaseAsync());
         Assert.Equal(10L, await NextReleaseAsync());
         await unit.LostReturned("a").WaitAsync(Wait);
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return rows.Releases.Reader.TryRead(out var again) && again.Token == 10;
@@ -313,7 +313,7 @@ public sealed class KeyedResourceTests : IDisposable
         rows.FailReleases = false;
 
         rows.Held = [new HeldRow("widget", "widget", 11, false)];
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return unit.Acquired.Reader.TryRead(out var started) && started.Token == 11;

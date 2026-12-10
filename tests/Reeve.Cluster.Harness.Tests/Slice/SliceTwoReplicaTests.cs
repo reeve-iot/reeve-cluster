@@ -292,7 +292,7 @@ public sealed class SliceTwoReplicaTests(StackFixture stack, ITestOutputHelper o
             Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         }
 
-        await using var hub1 = await rig.ConnectHubAsync(r1);
+        await using var hub1 = await SliceRig.ConnectHubAsync(r1);
         Assert.Contains("\"value\":\"one\"", await hub1.InvokeAsync("Get", "widget", "a"), StringComparison.Ordinal);
 
         using var rejoin = r1.Faults.HoldNext(MembershipFaultPoints.FenceBeforeStep6);
@@ -303,7 +303,7 @@ public sealed class SliceTwoReplicaTests(StackFixture stack, ITestOutputHelper o
         Assert.Contains(await SliceRig.ErrorCodeAsync(refused), new[] { "replica_fenced", "replica_not_serving" });
         rejoin.Release();
 
-        await using var hub2 = await rig.ConnectHubAsync(r2);
+        await using var hub2 = await SliceRig.ConnectHubAsync(r2);
         Assert.Contains("\"value\":\"one\"", await hub2.InvokeAsync("Get", "widget", "a"), StringComparison.Ordinal);
         Assert.Contains("\"value\":\"two\"", await hub2.InvokeAsync("Put", "widget", "b", "two"), StringComparison.Ordinal);
         await SliceRig.WaitForPhaseAsync(r1, ReplicaPhase.Serving);

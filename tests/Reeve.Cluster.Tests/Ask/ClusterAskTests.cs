@@ -33,7 +33,7 @@ public sealed class ClusterAskTests
         time,
         NullLogger<ClusterAsk>.Instance);
 
-    private AskOwner Remote(Guid process, long token, string replica = "b") => new(replica, process, token);
+    private static AskOwner Remote(Guid process, long token, string replica = "b") => new(replica, process, token);
 
     private AskOwner Mine(long token) => new("a", self.ProcessId, token);
 

@@ -209,8 +209,11 @@ internal sealed class MemberActivation : IMemberActivation, IDisposable
                 }
 
                 ClearReason();
-                logger.LogInformation(
-                    "Replica {ReplicaId} activated epoch {Epoch} at head {Head}; it serves once its applier reaches it.", replicaId, epoch, answer.Head);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "Replica {ReplicaId} activated epoch {Epoch} at head {Head}; it serves once its applier reaches it.", replicaId, epoch, answer.Head);
+                }
                 return;
             }
 
@@ -351,7 +354,10 @@ internal sealed class MemberActivation : IMemberActivation, IDisposable
                 }
             }
 
-            logger.LogInformation("Replica {ReplicaId} serves epoch {Epoch} from cursor {Cursor}.", replicaId, epoch, cursor.Seq);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Replica {ReplicaId} serves epoch {Epoch} from cursor {Cursor}.", replicaId, epoch, cursor.Seq);
+            }
         }
     }
 

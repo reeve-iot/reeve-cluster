@@ -8,7 +8,7 @@ namespace Reeve.Cluster.Harness.Processes;
 
 internal sealed record BalancerRequest(string Id, string Method, int ClientStatus, IReadOnlyList<(string Replica, int? Status)> Attempts, TimeSpan Elapsed);
 
-internal sealed class Balancer : IAsyncDisposable
+internal sealed partial class Balancer : IAsyncDisposable
 {
     public const string Image = "nginx:1.28-alpine";
 
@@ -40,7 +40,7 @@ internal sealed class Balancer : IAsyncDisposable
                 return "host";
             }
 
-            var id = Regex.Match(File.ReadAllText("/proc/self/mountinfo"), "containers/([0-9a-f]{64})/").Groups[1].Value;
+            var id = ContainerId().Match(File.ReadAllText("/proc/self/mountinfo")).Groups[1].Value;
             return $"container:{(id.Length == 0 ? Environment.MachineName : id)}";
         }
     }
@@ -150,4 +150,7 @@ internal sealed class Balancer : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => container.DisposeAsync();
+
+    [GeneratedRegex(@"containers/([0-9a-f]{64})/")]
+    private static partial Regex ContainerId();
 }

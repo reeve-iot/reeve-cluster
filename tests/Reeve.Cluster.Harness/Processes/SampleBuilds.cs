@@ -9,7 +9,7 @@ namespace Reeve.Cluster.Harness.Processes;
 
 internal sealed record SampleBuild(string Name, string AssemblyPath)
 {
-    public IEnumerable<KeyValuePair<string, string>> Environment(HarnessRun run, ReplicaLink link) =>
+    public static IEnumerable<KeyValuePair<string, string>> Environment(HarnessRun run, ReplicaLink link) =>
     [
         new("Sample__MixedFleet", "true"),
         new("Sample__RedisConnectionString", link.RedisConnectionString),
