@@ -82,7 +82,8 @@ does too.
 ### SonarQube Cloud
 
 The `CI` workflow also uploads a SonarQube Cloud analysis when the `SONAR_TOKEN` secret is present. The project uses the
-built-in **Sonar way comprehensive** quality profile, and everything else about the analysis lives in
+built-in **Sonar way comprehensive** quality profile for every language (C#, the Go linearizability checker and the
+shell tools), and everything else about the analysis lives in
 `.github/sonarqube/SonarQube.Analysis.xml`, which the scanner reads through `/s:`: the excluded migrations, coverage
 settings and the rules the repository turns off. SonarQube Cloud raises only rules scoped to test code in the test
 projects, the harness included.
@@ -103,6 +104,12 @@ projects, the harness included.
 | S6667 exception not passed to the log call | An expected condition, such as a timeout the code waits for or a lost race, is logged as a sentence; its stack trace says nothing. |
 | S3776 cognitive complexity | Engine and reconcile loops keep one decision in one method on purpose. Splitting it to meet a fixed threshold, which only the quality profile can change, scatters that decision across helpers. |
 | S107 too many parameters | Constructors take their injected dependencies, and internal helpers take the state they work on explicitly. A parameter object made only to lower the count adds a type without making the code clearer. |
+
+The rule turned off in the other languages:
+
+| Rule | Where | Why it is off |
+|---|---|---|
+| S7679 shell function parameters assigned to locals | shell | Style only; short functions read `$1` directly. |
 
 A rule is turned off here, with its reason in this table, never in the SonarQube Cloud quality profile. A single
 finding that is wrong, or one the code keeps on purpose, is marked as a false positive or won't fix in SonarQube Cloud.
