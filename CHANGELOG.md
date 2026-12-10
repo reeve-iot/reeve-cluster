@@ -5,6 +5,14 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## 1.2.3 - 2026-12-10
+
+### Changed
+
+- Log calls that build their arguments are guarded by `IsEnabled`, the join lock of the membership driver is released
+  by a `using` block, and the placer sorts its open rows without a catch-all switch arm. Behaviour and the public API
+  are unchanged.
+
 ## 1.2.2 - 2026-12-09
 
 ### Changed
