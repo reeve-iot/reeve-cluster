@@ -150,7 +150,7 @@ internal sealed class FailoverRig : IAsyncDisposable
         await SliceRig.UntilAsync(async () => await ScalarAsync(connection, "SELECT count(*) FROM pg_stat_replication") == 0, "the primary to notice its standby is gone", Limit);
     }
 
-    public async Task<long> LostAppendAsync(Replica replica, string prefix, int entries)
+    public static async Task<long> LostAppendAsync(Replica replica, string prefix, int entries)
     {
         var write = Task.Run(async () =>
         {
@@ -190,7 +190,7 @@ internal sealed class FailoverRig : IAsyncDisposable
         return await HeadAsync();
     }
 
-    public async Task<long> LostSkipOpenAsync(Replica replica, long fromSeq)
+    public static async Task<long> LostSkipOpenAsync(Replica replica, long fromSeq)
     {
         var open = Task.Run(() => replica.Services.GetRequiredService<IChangeSkip>().OpenAsync(new SkipRequest(FailoverApp.Widget, fromSeq, "lost", "ops")));
         return Assert.IsType<SkipOpenResult.Opened>(await open.WaitAsync(Limit)).SkipId;

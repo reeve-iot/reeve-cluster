@@ -57,7 +57,7 @@ public sealed class StallTests(StackFixture stack, ITestOutputHelper output)
         var (r1, r2) = await StartPairAsync(rig, configureR2: LongLease);
         HarnessOperations.ReconcilerThrow(r2, StallRig.Widget, () => new InvalidOperationException("peer fault"), times: 1000);
 
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         var waited = Stopwatch.StartNew();
         var seq = await StallRig.UnitWriteAsync(r1, "first");
         var outcome = await StallRig.AckFromAnotherScopeAsync(r1, seq).WaitAsync(Limit);
@@ -99,7 +99,7 @@ public sealed class StallTests(StackFixture stack, ITestOutputHelper output)
         var (r1, r2) = await StartPairAsync(rig, configureR2: LongLease);
         HarnessOperations.ReconcilerThrow(r2, StallRig.Widget, () => new InvalidOperationException("entry fault"), times: 1000);
 
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         var seq = await StallRig.UnitWriteAsync(r1, "recorded");
         var outcome = await StallRig.AckFromAnotherScopeAsync(r1, seq).WaitAsync(Limit);
 
@@ -127,7 +127,7 @@ public sealed class StallTests(StackFixture stack, ITestOutputHelper output)
         HarnessOperations.ReconcilerThrow(r2, StallRig.Widget, () => new InvalidOperationException("entry fault"), times: 1000);
         using var step3 = r2.Faults.HoldNext(MembershipFaultPoints.FenceBeforeStep3);
 
-        var stalls = rig.Run.Stalls.Begin();
+        var stalls = HarnessRun.Stalls.Begin();
         var waited = Stopwatch.StartNew();
         var seq = await StallRig.UnitWriteAsync(r1, "unanswered");
         var ack = StallRig.AckFromAnotherScopeAsync(r1, seq);

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Harness.Failover;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Reeve.Cluster.Harness.Replicas;
 using Reeve.Cluster.Harness.Timing;
 using Reeve.Cluster.Owned;
 
@@ -90,7 +91,7 @@ public sealed class OwnedFailoverTests(ITestOutputHelper output)
         var epochs = await FailoverTests.EpochsAsync(rig.Failover, r1, r2);
 
         var before = rig.Run.Sequence.Next();
-        var since = (rig.Run.Stalls.Begin(), Stopwatch.StartNew());
+        var since = (HarnessRun.Stalls.Begin(), Stopwatch.StartNew());
         await rig.Failover.Stack.ReplicationLink.CutAsync();
         await rig.Failover.WaitStandbyGoneAsync();
         OwnedStart lostStart;

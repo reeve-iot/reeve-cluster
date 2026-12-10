@@ -4,7 +4,7 @@ using Reeve.Cluster.Core;
 
 namespace Reeve.Cluster.Membership;
 
-internal sealed class DrainCoordinator
+internal sealed partial class DrainCoordinator
 {
     private readonly LocalPhaseGate gate;
     private readonly ILookup<DrainStep, IDrainParticipant> participants;
@@ -183,7 +183,7 @@ internal sealed class DrainCoordinator
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            logger.LogDebug(exception, "Fault point {Point} threw; the drain goes on.", point.Name);
+            LogDrainPointThrew(logger, exception, point.Name);
         }
     }
 
@@ -194,4 +194,7 @@ internal sealed class DrainCoordinator
             events.Emit(new ModelEvent(MembershipActions.Drain23, new Dictionary<string, object?> { ["step"] = step, ["epoch"] = gate.Epoch }));
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Fault point {Point} threw; the drain goes on.")]
+    private static partial void LogDrainPointThrew(ILogger logger, Exception exception, string point);
 }

@@ -60,7 +60,7 @@ public sealed class SliceTests(StackFixture stack, ITestOutputHelper output)
         var exempt = await (await http.GetAsync("exempt")).Content.ReadAsStringAsync();
         Assert.Contains("ExemptRequest", exempt, StringComparison.Ordinal);
         Assert.Contains("Serving", exempt, StringComparison.Ordinal);
-        await using var hub = await rig.ConnectHubAsync(r1);
+        await using var hub = await SliceRig.ConnectHubAsync(r1);
         Assert.Contains("\"value\":\"three\"", await hub.InvokeAsync("Put", "widget", "h", "three"), StringComparison.Ordinal);
         Assert.Contains("\"value\":\"three\"", await hub.InvokeAsync("Get", "widget", "h"), StringComparison.Ordinal);
     }
@@ -88,7 +88,7 @@ public sealed class SliceTests(StackFixture stack, ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.ServiceUnavailable, write.StatusCode);
         Assert.Equal("replica_not_serving", await SliceRig.ErrorCodeAsync(write));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync("ready")).StatusCode);
-        await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => rig.ConnectHubAsync(r1));
+        await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => SliceRig.ConnectHubAsync(r1));
         Assert.Equal(0L, await CountAsync(rig, "SELECT count(*) FROM slice_item WHERE id = 'new'"));
 
         var exempt = await (await http.GetAsync("exempt")).Content.ReadAsStringAsync();
@@ -133,7 +133,7 @@ public sealed class SliceTests(StackFixture stack, ITestOutputHelper output)
             Assert.Equal(HttpStatusCode.OK, before.StatusCode);
         }
 
-        await using var hub = await rig.ConnectHubAsync(r1);
+        await using var hub = await SliceRig.ConnectHubAsync(r1);
         Assert.Contains("\"value\":\"b\"", await hub.InvokeAsync("Get", "widget", "before"), StringComparison.Ordinal);
 
         using var beforeAck = r1.Faults.HoldNext(HttpFaultPoints.BeforeAckAwait);

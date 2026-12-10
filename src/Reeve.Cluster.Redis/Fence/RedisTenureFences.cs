@@ -7,7 +7,7 @@ using StackExchange.Redis;
 
 namespace Reeve.Cluster.Redis.Fence;
 
-internal sealed class RedisTenureFences : ITenureFence, IDisposable
+internal sealed partial class RedisTenureFences : ITenureFence, IDisposable
 {
     private static readonly ConditionalWeakTable<OwnedContext, TenureFence> ByContext = [];
 
@@ -90,11 +90,11 @@ internal sealed class RedisTenureFences : ITenureFence, IDisposable
                 .ConfigureAwait(false);
             if (deleted)
             {
-                logger.LogInformation("Fence step 5 deleted the Redis fence key of {Kind}/{Key} tenure {Token}.", tenure.Kind, tenure.Key, tenure.Token);
+                LogFenceKeyDeleted(logger, tenure.Kind, tenure.Key, tenure.Token);
             }
             else
             {
-                logger.LogInformation("Fence step 5 left the Redis fence key of {Kind}/{Key}: it no longer holds tenure {Token}.", tenure.Kind, tenure.Key, tenure.Token);
+                LogFenceKeyLeft(logger, tenure.Kind, tenure.Key, tenure.Token);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -157,7 +157,7 @@ internal sealed class RedisTenureFences : ITenureFence, IDisposable
         switch (outcome)
         {
             case RaiseOutcome.Installed:
-                logger.LogInformation("The Redis fence of {Kind}/{Key} holds tenure {Token}.", owner.Kind, owner.Key, owner.Token);
+                LogFenceHoldsTenure(logger, owner.Kind, owner.Key, owner.Token);
                 break;
             case RaiseOutcome.Refused:
                 logger.LogWarning(
@@ -181,4 +181,13 @@ internal sealed class RedisTenureFences : ITenureFence, IDisposable
 
         public RaiseOutcome? Last { get; set; }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fence step 5 deleted the Redis fence key of {Kind}/{Key} tenure {Token}.")]
+    private static partial void LogFenceKeyDeleted(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fence step 5 left the Redis fence key of {Kind}/{Key}: it no longer holds tenure {Token}.")]
+    private static partial void LogFenceKeyLeft(ILogger logger, string kind, string key, long token);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The Redis fence of {Kind}/{Key} holds tenure {Token}.")]
+    private static partial void LogFenceHoldsTenure(ILogger logger, string kind, string key, long token);
 }

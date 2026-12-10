@@ -6,7 +6,7 @@ using Reeve.Cluster.Membership;
 
 namespace Reeve.Cluster.Owned;
 
-internal sealed class PlacerAdopter : IHostedService, IDisposable
+internal sealed partial class PlacerAdopter : IHostedService, IDisposable
 {
     private static readonly string Key = Placement.SingletonKey(Placement.PlacerKind);
 
@@ -116,7 +116,7 @@ internal sealed class PlacerAdopter : IHostedService, IDisposable
         };
         if (token is not null)
         {
-            logger.LogInformation("This replica took the placer's row, tenure {Token} of epoch {Epoch}.", token, epoch);
+            LogPlacerRowTaken(logger, token, epoch);
             runtime.Nudge();
         }
 
@@ -157,4 +157,7 @@ internal sealed class PlacerAdopter : IHostedService, IDisposable
     }
 
     private static TaskCompletionSource NewWake() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "This replica took the placer's row, tenure {Token} of epoch {Epoch}.")]
+    private static partial void LogPlacerRowTaken(ILogger logger, long? token, long epoch);
 }

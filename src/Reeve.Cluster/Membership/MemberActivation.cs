@@ -22,7 +22,7 @@ internal sealed record FloorsRead(int ProtocolFloor, string? VersionFloor, DateT
 
 internal sealed record ActivationRecord(long Epoch, long Head, DateTimeOffset? ServingSince);
 
-internal sealed class MemberActivation : IMemberActivation, IDisposable
+internal sealed partial class MemberActivation : IMemberActivation, IDisposable
 {
     internal const string RefusalsName = "reeve_cluster.activation.refusals";
 
@@ -209,8 +209,7 @@ internal sealed class MemberActivation : IMemberActivation, IDisposable
                 }
 
                 ClearReason();
-                logger.LogInformation(
-                    "Replica {ReplicaId} activated epoch {Epoch} at head {Head}; it serves once its applier reaches it.", replicaId, epoch, answer.Head);
+                LogEpochActivated(logger, replicaId, epoch, answer.Head);
                 return;
             }
 
@@ -351,7 +350,7 @@ internal sealed class MemberActivation : IMemberActivation, IDisposable
                 }
             }
 
-            logger.LogInformation("Replica {ReplicaId} serves epoch {Epoch} from cursor {Cursor}.", replicaId, epoch, cursor.Seq);
+            LogEpochServed(logger, replicaId, epoch, cursor.Seq);
         }
     }
 
@@ -424,4 +423,10 @@ internal sealed class MemberActivation : IMemberActivation, IDisposable
             raisedReason = null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replica {ReplicaId} activated epoch {Epoch} at head {Head}; it serves once its applier reaches it.")]
+    private static partial void LogEpochActivated(ILogger logger, string replicaId, long epoch, long head);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replica {ReplicaId} serves epoch {Epoch} from cursor {Cursor}.")]
+    private static partial void LogEpochServed(ILogger logger, string replicaId, long epoch, long cursor);
 }

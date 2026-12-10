@@ -73,7 +73,7 @@ public sealed class AskRelayTests : IClassFixture<RedisFixture>
         }
     }
 
-    private async Task<(ConnectionMultiplexer Multiplexer, AskRelay Relay, MemberIdentity Identity)> RelayAsync(string replica, IAskInbound inbound, string endpoint, string prefix, bool clientDefaults = false, AskRelayGuards? guards = null)
+    private static async Task<(ConnectionMultiplexer Multiplexer, AskRelay Relay, MemberIdentity Identity)> RelayAsync(string replica, IAskInbound inbound, string endpoint, string prefix, bool clientDefaults = false, AskRelayGuards? guards = null)
     {
         var options = ConfigurationOptions.Parse(endpoint);
         options.AbortOnConnectFail = false;

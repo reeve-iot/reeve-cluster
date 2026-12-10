@@ -67,7 +67,7 @@ internal sealed class ReadIndexStore(ClusterDataSource data) : IReadIndexStore
     }
 }
 
-internal sealed class ReadIndex : IDisposable
+internal sealed partial class ReadIndex : IDisposable
 {
     private readonly IPhaseGate gate;
     private readonly IGenerationSource generations;
@@ -157,7 +157,7 @@ internal sealed class ReadIndex : IDisposable
                 }
                 else
                 {
-                    logger.LogDebug("The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}.", head, timeout);
+                    LogReadIndexDidNotCatchUp(logger, head, timeout);
                 }
 
                 return new ReadIndexResult(ReadIndexOutcome.Behind, null, null);
@@ -238,7 +238,7 @@ internal sealed class ReadIndex : IDisposable
         Emit(LogActions.QRead, request, (ObservationKeys.Generation, id), (ObservationKeys.Head, generation.Head));
         if (Interlocked.Exchange(ref behind, 0) is var answered and > 0)
         {
-            logger.LogInformation("The read index caught up again at head {Head}, after {Behind} requests answered replica_behind.", generation.Head, answered);
+            LogReadIndexCaughtUp(logger, generation.Head, answered);
         }
 
         return new ReadIndexResult(ReadIndexOutcome.Pinned, generation, null);
@@ -355,4 +355,10 @@ internal sealed class ReadIndex : IDisposable
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}.")]
+    private static partial void LogReadIndexDidNotCatchUp(ILogger logger, long? head, System.TimeSpan timeout);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The read index caught up again at head {Head}, after {Behind} requests answered replica_behind.")]
+    private static partial void LogReadIndexCaughtUp(ILogger logger, long head, long behind);
 }

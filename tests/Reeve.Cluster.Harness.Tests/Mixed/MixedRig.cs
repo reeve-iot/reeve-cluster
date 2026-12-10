@@ -164,7 +164,7 @@ internal sealed class MixedRig : IAsyncDisposable
 
     public static readonly TimeSpan ApplyLag = TimeSpan.FromMilliseconds(200);
 
-    public async Task<IAsyncDisposable> LagApplyAsync(MixedNode reader) =>
+    public static async Task<IAsyncDisposable> LagApplyAsync(MixedNode reader) =>
         new Lag(await reader.Process.Link.Postgres.LatencyAsync(ApplyLag, TimeSpan.Zero, Direction.Downstream));
 
     private sealed class Lag(ProxyToxic toxic) : IAsyncDisposable

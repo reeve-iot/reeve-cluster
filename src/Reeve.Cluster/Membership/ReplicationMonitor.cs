@@ -7,7 +7,7 @@ using Reeve.Cluster.Status;
 
 namespace Reeve.Cluster.Membership;
 
-internal sealed class ReplicationMonitor(
+internal sealed partial class ReplicationMonitor(
     ClusterDataSource dataSource,
     IOptions<ClusterOptions> options,
     TimeProvider time,
@@ -125,10 +125,13 @@ internal sealed class ReplicationMonitor(
                     finding.Settings.SynchronousCommit);
                 break;
             default:
-                logger.LogInformation("The synchronous-replication check passes again ({Outcome}).", finding.Outcome);
+                LogReplicationCheckPasses(logger, finding.Outcome);
                 break;
         }
     }
 
     private sealed record Checked(ReplicationFinding Finding, ReplicationOutcome? Warned, DateTimeOffset At);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The synchronous-replication check passes again ({Outcome}).")]
+    private static partial void LogReplicationCheckPasses(ILogger logger, Reeve.Cluster.Core.ReplicationOutcome outcome);
 }

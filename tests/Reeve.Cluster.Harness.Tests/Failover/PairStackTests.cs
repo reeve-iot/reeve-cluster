@@ -83,7 +83,7 @@ public sealed class PairStackTests(ITestOutputHelper output)
         await using var after = await stack.OpenObserverConnectionAsync();
         Assert.Equal(2L, await Scalar(after, TimelineSql));
         await Execute(after, "INSERT INTO t VALUES (1)");
-        Assert.Equal("1", await stack.Pair.QueryAsync(stack.Pair.Standby!, "SELECT count(*) FROM t"));
+        Assert.Equal("1", await PostgresPair.QueryAsync(stack.Pair.Standby!, "SELECT count(*) FROM t"));
     }
 
     private const string TimelineSql = "SELECT ('x' || lpad(substr(pg_walfile_name(pg_current_wal_insert_lsn()), 1, 8), 16, '0'))::bit(64)::bigint";

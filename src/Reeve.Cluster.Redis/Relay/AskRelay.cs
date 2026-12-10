@@ -26,7 +26,7 @@ internal enum AskSubscriptionState
     Lost,
 }
 
-internal sealed class AskRelay : IAskTransport, IAsyncDisposable
+internal sealed partial class AskRelay : IAskTransport, IAsyncDisposable
 {
     private readonly IAskWire wire;
     private readonly IAskInbound inbound;
@@ -340,7 +340,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
         var refused = Interlocked.Increment(ref refusedSinceWarning);
         if (last != long.MinValue && time.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1))
         {
-            logger.LogDebug("Ignored an Ask request: {Why}.", why);
+            LogAskRequestIgnored(logger, why);
             return;
         }
 
@@ -368,7 +368,7 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
             var taken = await cells.TakeAsync(request.RequestId, scope, answerBy.Token).ConfigureAwait(false);
             if (!AskRelayDecisions.StartsHandler(taken))
             {
-                logger.LogDebug("An Ask request was not taken here ({End}); no handler started.", taken);
+                LogAskRequestNotTaken(logger, taken);
                 return;
             }
 
@@ -491,4 +491,10 @@ internal sealed class AskRelay : IAskTransport, IAsyncDisposable
 
         public void Dispose() => owner.TryRemove(id, out _);
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored an Ask request: {Why}.")]
+    private static partial void LogAskRequestIgnored(ILogger logger, string why);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "An Ask request was not taken here ({End}); no handler started.")]
+    private static partial void LogAskRequestNotTaken(ILogger logger, Reeve.Cluster.Redis.Relay.TakeEnd end);
 }

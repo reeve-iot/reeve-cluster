@@ -383,7 +383,7 @@ public sealed class UnitRuntimeTests : IDisposable
         unit.ReleaseLost("a");
         await unit.LostReturned("a").WaitAsync(Wait);
         rows.Held = [Row("a", 12)];
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return unit.Acquired.Reader.TryRead(out var next) && next.Token == 12;
@@ -463,7 +463,7 @@ public sealed class UnitRuntimeTests : IDisposable
         await unit.LostReturned("a").WaitAsync(Wait);
 
         rows.Held = [Row("a", 11)];
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return rows.Releases.Reader.TryRead(out var next) && next.Token == 11;
@@ -514,7 +514,7 @@ public sealed class UnitRuntimeTests : IDisposable
         await rows.Releases.Reader.ReadAsync().AsTask().WaitAsync(Wait);
 
         rows.FailReleases = false;
-        await rows.UntilAsync(async () =>
+        await ScriptedUnitRows.UntilAsync(async () =>
         {
             await runtime.PassAsync(CancellationToken.None);
             return rows.Releases.Reader.TryRead(out var again) && again.Token == 10;
@@ -588,7 +588,7 @@ internal sealed class ScriptedUnitRows : IUnitRows
         }
     }
 
-    public async Task UntilAsync(Func<Task<bool>> step)
+    public static async Task UntilAsync(Func<Task<bool>> step)
     {
         while (!await step())
         {

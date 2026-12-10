@@ -86,7 +86,8 @@ public sealed partial class AspNetCoreFenceSink(ClusterConnections connections, 
     /// <inheritdoc/>
     public ValueTask AbortConnectionsAsync(CancellationToken cancellationToken)
     {
-        LogAborted(logger, connections.AbortAll());
+        var aborted = connections.AbortAll();
+        LogAborted(logger, aborted);
         return ValueTask.CompletedTask;
     }
 

@@ -4,7 +4,7 @@ using Reeve.Cluster.Core;
 
 namespace Reeve.Cluster.Membership;
 
-internal sealed class RenewalLoop : IAsyncDisposable
+internal sealed partial class RenewalLoop : IAsyncDisposable
 {
     private readonly LocalPhaseGate gate;
     private readonly IMemberStore store;
@@ -151,7 +151,7 @@ internal sealed class RenewalLoop : IAsyncDisposable
             {
                 if (!stopping.IsCancellationRequested)
                 {
-                    logger.LogDebug(exception, "Renewal attempt of epoch {Epoch} got no answer.", target.Epoch);
+                    LogRenewalGotNoAnswer(logger, exception, target.Epoch);
                 }
             }
 
@@ -160,10 +160,7 @@ internal sealed class RenewalLoop : IAsyncDisposable
             var outcome = RenewalRules.Classify(answer, cancelRequested, elapsed, renewTimeout, gate.TimelineCheckDisabled && answer?.Timeline is { } answered ? answered : target.Timeline);
             if (cancelRequested && answer is { } late)
             {
-                logger.LogInformation(
-                    "Renewal attempt of epoch {Epoch} returned {Rows} row(s) after its cancel at RenewTimeout; it is not counted.",
-                    target.Epoch,
-                    late.RowsAffected);
+                LogRenewalReturnedRowsAfterCancel(logger, target.Epoch, late.RowsAffected);
             }
 
             if (!stopping.IsCancellationRequested)
@@ -224,4 +221,10 @@ internal sealed class RenewalLoop : IAsyncDisposable
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Renewal attempt of epoch {Epoch} got no answer.")]
+    private static partial void LogRenewalGotNoAnswer(ILogger logger, Exception exception, long epoch);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Renewal attempt of epoch {Epoch} returned {Rows} row(s) after its cancel at RenewTimeout; it is not counted.")]
+    private static partial void LogRenewalReturnedRowsAfterCancel(ILogger logger, long epoch, int rows);
 }

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 
 namespace Reeve.Cluster.Owned;
 
-internal sealed class FreeRowSweep(OwnedStore store, IOptions<ClusterOptions> options, TimeProvider time, ILogger<FreeRowSweep> logger) : IOwnedUnit
+internal sealed partial class FreeRowSweep(OwnedStore store, IOptions<ClusterOptions> options, TimeProvider time, ILogger<FreeRowSweep> logger) : IOwnedUnit
 {
     public const string Kind = "reeve.free-row-sweep";
 
@@ -51,9 +51,12 @@ internal sealed class FreeRowSweep(OwnedStore store, IOptions<ClusterOptions> op
 
         if (deleted > 0)
         {
-            logger.LogInformation("The free-row sweep deleted {Count} rows.", deleted);
+            LogRowsDeleted(logger, deleted);
         }
 
         return deleted;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The free-row sweep deleted {Count} rows.")]
+    private static partial void LogRowsDeleted(ILogger logger, int count);
 }

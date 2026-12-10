@@ -133,7 +133,7 @@ public sealed class ActivationPhaseTests : IClassFixture<PostgresFixture>, IAsyn
         var reason = floor == "version" ? ActivationRules.VersionFloorReason : ActivationRules.ProtocolFloorReason;
 
         rig.Run();
-        await rig.EventuallyAsync(() => rig.Gate.Readiness.Current.Any(r => r.Code == reason), $"the {reason} reason");
+        await ActivationRig.EventuallyAsync(() => rig.Gate.Readiness.Current.Any(r => r.Code == reason), $"the {reason} reason");
         Assert.Equal(ReplicaPhase.CatchingUp, rig.Gate.Phase);
         Assert.Equal("joining", (await rig.ReadRowAsync()).State);
 
@@ -183,11 +183,11 @@ public sealed class ActivationPhaseTests : IClassFixture<PostgresFixture>, IAsyn
             ? (_, _) => throw new InvalidOperationException("the test's reconciler fails from here on")
             : (_, _) => hang.Task;
         var stalled = await rig.Applier.WriteAsync(("a", "k4"));
-        await rig.EventuallyAsync(() => rig.Applier["a"].Calls.Count(c => c.Head >= stalled) >= 2, "two stalled attempts at the new entry");
+        await ActivationRig.EventuallyAsync(() => rig.Applier["a"].Calls.Count(c => c.Head >= stalled) >= 2, "two stalled attempts at the new entry");
 
         var attempts = rig.Applier["a"].Calls.Count(c => c.Head >= stalled);
         rig.Run();
-        await rig.EventuallyAsync(() => rig.Applier["a"].Calls.Count(c => c.Head >= stalled) >= attempts + 3, "three more stalled attempts after the rounds began");
+        await ActivationRig.EventuallyAsync(() => rig.Applier["a"].Calls.Count(c => c.Head >= stalled) >= attempts + 3, "three more stalled attempts after the rounds began");
         Assert.Equal(ReplicaPhase.CatchingUp, rig.Gate.Phase);
         var row = await rig.ReadRowAsync();
         Assert.Equal(("joining", (long?)null), (row.State, row.ActivatedAtSeq));
@@ -369,7 +369,7 @@ internal sealed class ActivationRig : IAsyncDisposable
         }
     }
 
-    public async Task EventuallyAsync(Func<bool> condition, string what)
+    public static async Task EventuallyAsync(Func<bool> condition, string what)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (!condition())

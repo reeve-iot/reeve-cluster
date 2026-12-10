@@ -69,7 +69,7 @@ internal sealed class SliceRig : IAsyncDisposable
         }
     }
 
-    public Task<RawHub> ConnectHubAsync(Replica replica) => RawHub.ConnectAsync(new Uri(replica.Url, "hub"));
+    public static Task<RawHub> ConnectHubAsync(Replica replica) => RawHub.ConnectAsync(new Uri(replica.Url, "hub"));
 
     public static ReplicaPhase PhaseOf(Replica replica) => replica.Services.GetRequiredService<IPhaseGate>().Phase;
 

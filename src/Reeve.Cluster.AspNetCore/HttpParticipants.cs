@@ -24,7 +24,8 @@ internal sealed partial class HttpDrainCloseParticipant(RequestTracker tracker, 
 
     public ValueTask RunAsync(DrainContext context, CancellationToken cancellationToken)
     {
-        LogClosed(logger, tracker.CloseAtDrain());
+        var closed = tracker.CloseAtDrain();
+        LogClosed(logger, closed);
         return ValueTask.CompletedTask;
     }
 

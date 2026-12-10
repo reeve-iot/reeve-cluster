@@ -48,7 +48,7 @@ internal sealed class HarnessRun : IAsyncDisposable
 
     public ClusterStack? Stack => stack;
 
-    public Timing.StallProbe Stalls => Timing.StallProbe.Shared;
+    public static Timing.StallProbe Stalls => Timing.StallProbe.Shared;
 
     public RunDatabase? Database { get; }
 
