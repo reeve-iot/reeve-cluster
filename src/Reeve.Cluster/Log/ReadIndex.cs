@@ -135,82 +135,98 @@ internal sealed partial class ReadIndex : IDisposable
         }
 
         using var call = new Call(time, timeout, cancellationToken);
-        var request = (scope as ClusterScope)?.Id;
-        long? head = null;
-
-        IGeneration? found = null;
+        var attempt = new Attempt(scope, call, (scope as ClusterScope)?.Id, cancellationToken);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (call.Expired)
             {
-                if (head is { } h)
-                {
-                    Emit(LogActions.QTimeout, request, (ObservationKeys.Head, h));
-                }
-
-                if (Interlocked.Increment(ref behind) == 1)
-                {
-                    logger.LogWarning(
-                        "The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}: requests are answered replica_behind. Later ones are logged at Debug until a request that waits for the read index is admitted again.",
-                        head, timeout);
-                }
-                else
-                {
-                    LogReadIndexDidNotCatchUp(logger, head, timeout);
-                }
-
-                return new ReadIndexResult(ReadIndexOutcome.Behind, null, null);
+                return Behind(attempt);
             }
 
-            var check = gate.CheckServing();
-            if (!check.IsServing)
+            if (await StepAsync(attempt).ConfigureAwait(false) is { } result)
             {
-                return new ReadIndexResult(ReadIndexOutcome.NotServing, null, check);
+                return result;
             }
-
-            var notice = NextApplied();
-            var current = generations.Current;
-            if (current is not null && !ReferenceEquals(current, found) && (head is null || current.Head >= head))
-            {
-                if (await TryReadAsync(current, call).ConfigureAwait(false) is not { } read)
-                {
-                    if (!call.Over)
-                    {
-                        await call.WaitAsync(notice, pollInterval).ConfigureAwait(false);
-                    }
-
-                    continue;
-                }
-
-                if (head is null)
-                {
-                    var started = gate.CheckServing();
-                    if (!started.IsServing)
-                    {
-                        return new ReadIndexResult(ReadIndexOutcome.NotServing, null, started);
-                    }
-
-                    head = read.Head;
-                    Emit(LogActions.QStart, request, (ObservationKeys.Head, read.Head));
-                }
-
-                if (!read.CursorValid || current.Head < head)
-                {
-                    found = current;
-                }
-                else if (await PinAsync(scope, current, request, cancellationToken).ConfigureAwait(false) is { } answer)
-                {
-                    return answer;
-                }
-                else
-                {
-                    continue;
-                }
-            }
-
-            await call.WaitAsync(notice, pollInterval).ConfigureAwait(false);
         }
+    }
+
+    private ReadIndexResult Behind(Attempt attempt)
+    {
+        var head = attempt.Head;
+        if (head is { } h)
+        {
+            Emit(LogActions.QTimeout, attempt.Request, (ObservationKeys.Head, h));
+        }
+
+        if (Interlocked.Increment(ref behind) == 1)
+        {
+            logger.LogWarning(
+                "The read index did not catch up with head {Head} within ReadIndexTimeout {Timeout}: requests are answered replica_behind. Later ones are logged at Debug until a request that waits for the read index is admitted again.",
+                head, timeout);
+        }
+        else
+        {
+            LogReadIndexDidNotCatchUp(logger, head, timeout);
+        }
+
+        return new ReadIndexResult(ReadIndexOutcome.Behind, null, null);
+    }
+
+    private async Task<ReadIndexResult?> StepAsync(Attempt attempt)
+    {
+        var check = gate.CheckServing();
+        if (!check.IsServing)
+        {
+            return new ReadIndexResult(ReadIndexOutcome.NotServing, null, check);
+        }
+
+        var notice = NextApplied();
+        var current = generations.Current;
+        if (current is not null && !ReferenceEquals(current, attempt.Found) && (attempt.Head is null || current.Head >= attempt.Head))
+        {
+            var (answer, wait) = await AdvanceAsync(attempt, current, notice).ConfigureAwait(false);
+            if (answer is not null || !wait)
+            {
+                return answer;
+            }
+        }
+
+        await attempt.Call.WaitAsync(notice, pollInterval).ConfigureAwait(false);
+        return null;
+    }
+
+    private async Task<(ReadIndexResult? Answer, bool Wait)> AdvanceAsync(Attempt attempt, IGeneration current, Task notice)
+    {
+        if (await TryReadAsync(current, attempt.Call).ConfigureAwait(false) is not { } read)
+        {
+            if (!attempt.Call.Over)
+            {
+                await attempt.Call.WaitAsync(notice, pollInterval).ConfigureAwait(false);
+            }
+
+            return (null, false);
+        }
+
+        if (attempt.Head is null)
+        {
+            var started = gate.CheckServing();
+            if (!started.IsServing)
+            {
+                return (new ReadIndexResult(ReadIndexOutcome.NotServing, null, started), false);
+            }
+
+            attempt.Head = read.Head;
+            Emit(LogActions.QStart, attempt.Request, (ObservationKeys.Head, read.Head));
+        }
+
+        if (!read.CursorValid || current.Head < attempt.Head)
+        {
+            attempt.Found = current;
+            return (null, true);
+        }
+
+        return (await PinAsync(attempt.Scope, current, attempt.Request, attempt.CancellationToken).ConfigureAwait(false), false);
     }
 
     public void Dispose() => applied.Dispose();
@@ -302,6 +318,21 @@ internal sealed partial class ReadIndex : IDisposable
         }
 
         events.Emit(new ModelEvent(action, payload));
+    }
+
+    private sealed class Attempt(IClusterScopeWriter scope, Call call, string? request, CancellationToken cancellationToken)
+    {
+        public IClusterScopeWriter Scope { get; } = scope;
+
+        public Call Call { get; } = call;
+
+        public string? Request { get; } = request;
+
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+
+        public long? Head { get; set; }
+
+        public IGeneration? Found { get; set; }
     }
 
     private sealed class Call : IDisposable

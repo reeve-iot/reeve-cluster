@@ -116,19 +116,10 @@ internal static class PickupDecisions
 
         foreach (var row in rows)
         {
-            if (row.State != CommandState.Taken)
+            if (row.State == CommandState.Taken)
             {
-                continue;
+                return ForTakenRow(row, ownToken, own);
             }
-
-            if (row.TakenToken == ownToken)
-            {
-                return own is { } mine && mine.Id == row.Id
-                    ? mine.Phase is FlightPhase.Returned or FlightPhase.Faulted ? new PickupStep(PickupAction.CompleteAgain, row.Id) : new PickupStep(PickupAction.Wait, row.Id)
-                    : new PickupStep(PickupAction.Run, row.Id);
-            }
-
-            return row.TakenToken < ownToken ? new PickupStep(PickupAction.ClassifyOlder, row.Id) : new PickupStep(PickupAction.Wait, row.Id);
         }
 
         foreach (var row in rows)
@@ -140,6 +131,23 @@ internal static class PickupDecisions
         }
 
         return new PickupStep(PickupAction.Idle, 0);
+    }
+
+    private static PickupStep ForTakenRow(ActiveCommand row, long ownToken, KeyFlight? own)
+    {
+        if (row.TakenToken != ownToken)
+        {
+            return row.TakenToken < ownToken ? new PickupStep(PickupAction.ClassifyOlder, row.Id) : new PickupStep(PickupAction.Wait, row.Id);
+        }
+
+        if (own is not { } mine || mine.Id != row.Id)
+        {
+            return new PickupStep(PickupAction.Run, row.Id);
+        }
+
+        return mine.Phase is FlightPhase.Returned or FlightPhase.Faulted
+            ? new PickupStep(PickupAction.CompleteAgain, row.Id)
+            : new PickupStep(PickupAction.Wait, row.Id);
     }
 }
 

@@ -165,6 +165,14 @@ internal sealed class ClusterAsk : IClusterAsk
     private TimeSpan FailoverBound(string kind) =>
         (kinds.TryGetValue(kind, out var registered) ? registered : new UnitKind(kind, typeof(IOwnedUnit), new UnitKindOptions())).FailoverBound(options);
 
+    private bool Acceptable(AskOwner owner, AskOwner? declined, ReplacementWait replacement, long begun) =>
+        declined is null
+        || AskOutcomes.IsAnother(owner, declined)
+        || (replacement == ReplacementWait.OtherOwnerOrGrace && time.GetElapsedTime(begun) >= OwnerPollInterval);
+
+    private static AskResult CallerEnded(CancellationToken caller) =>
+        caller.IsCancellationRequested ? AskResult.NotTaken : AskResult.NoOwner;
+
     private async Task<(AskOwner? Owner, AskResult? Result)> ResolveOwnerAsync(
         string kind, string key, TimeSpan wait, CancellationToken call, CancellationToken caller, AskOwner? declined, ReplacementWait replacement)
     {
@@ -174,8 +182,7 @@ internal sealed class ClusterAsk : IClusterAsk
             try
             {
                 if (await directory.ResolveOwnerAsync(kind, key, call).ConfigureAwait(false) is { } owner
-                    && (declined is null || AskOutcomes.IsAnother(owner, declined)
-                        || (replacement == ReplacementWait.OtherOwnerOrGrace && time.GetElapsedTime(begun) >= OwnerPollInterval)))
+                    && Acceptable(owner, declined, replacement, begun))
                 {
                     return (owner, null);
                 }
@@ -190,7 +197,7 @@ internal sealed class ClusterAsk : IClusterAsk
             }
             catch (OperationCanceledException) when (call.IsCancellationRequested)
             {
-                return (null, caller.IsCancellationRequested ? AskResult.NotTaken : AskResult.NoOwner);
+                return (null, CallerEnded(caller));
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {

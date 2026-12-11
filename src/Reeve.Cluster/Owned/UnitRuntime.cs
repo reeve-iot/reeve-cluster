@@ -230,125 +230,29 @@ internal sealed partial class UnitRuntime : IHostedService, IDisposable, IRunnin
             removalsBefore = removals;
         }
 
-        IReadOnlyList<HeldRow> held;
-        long readAt;
-        try
+        if (await TryReadHeldAsync(epoch, cancellationToken).ConfigureAwait(false) is not { } read)
         {
-            using var bound = Bound(cancellationToken);
-            held = await rows.ReadHeldAsync(replicaId, epoch, bound.Token).ConfigureAwait(false);
-            readAt = time.GetTimestamp();
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "The own-row poll of epoch {Epoch} got no answer; the next poll reads again.", epoch);
             return;
         }
 
         var current = capabilities.Current;
-        var releases = new List<HeldRow>();
-        var starts = new List<HeldRow>();
-        var stops = new List<(Tenure Tenure, bool Release)>();
-        var logs = new List<Action>();
-        bool stale;
+        PassPlan plan;
         lock (sync)
         {
-            stale = removals != removalsBefore;
-            var seen = new HashSet<(string, string)>();
-            foreach (var read in held)
-            {
-                var key = (read.Kind, read.Key);
-                seen.Add(key);
-                if (!kinds.TryGetValue(read.Kind, out var registered))
-                {
-                    logs.Add(() => logger.LogWarning("Kind {Kind} of key {Key} is not registered on this replica; the row is released.", read.Kind, read.Key));
-                    releases.Add(read);
-                    continue;
-                }
-
-                var ineligible = !registered.Kind.Options.Eligibility.IsEligible(current);
-                var givenUp = ineligible && !registered.Kind.Keyed;
-                var row = givenUp ? read with { ReleaseRequested = true } : read;
-                if (tenures.TryGetValue(key, out var tenure))
-                {
-                    if (!tenure.IsRunning && tenure.LostEnded && (tenure.Epoch, tenure.RowToken) != (epoch, row.Token))
-                    {
-                        Remove(tenure);
-                        (row.ReleaseRequested ? releases : starts).Add(row);
-                    }
-                    else
-                    {
-                        if (ineligible && registered.Kind.Keyed && tenure.IsRunning && !tenure.IneligibleWarned)
-                        {
-                            tenure.IneligibleWarned = true;
-                            logs.Add(() => logger.LogWarning(
-                                "{Kind}/{Key}: this replica no longer passes the keyed kind's eligibility filter, and keeps the key until it drains, fences, stops or crashes, or the resource is ended.",
-                                read.Kind,
-                                read.Key));
-                        }
-
-                        Judge(tenure, row, epoch, givenUp, releases, stops, logs);
-                    }
-                }
-                else if (row.ReleaseRequested)
-                {
-                    if (givenUp)
-                    {
-                        logs.Add(() =>
-                        {
-                            LogReleasedWithoutStarting(logger, read.Kind, read.Key, read.Token);
-                        });
-                    }
-
-                    releases.Add(row);
-                }
-                else
-                {
-                    starts.Add(row);
-                }
-            }
-
-            var ended = new List<Tenure>();
-            foreach (var tenure in tenures.Values)
-            {
-                if (!tenure.IsRunning && tenure.LostEnded && !seen.Contains((tenure.Kind, tenure.Key)))
-                {
-                    ended.Add(tenure);
-                }
-                else if (tenure.IsRunning && !seen.Contains((tenure.Kind, tenure.Key)))
-                {
-                    var lost = tenure;
-                    logs.Add(() => logger.LogWarning(
-                        "The row of {Kind}/{Key} is no longer tenure {Token} of epoch {Epoch}; the unit is stopped as lost.",
-                        lost.Kind,
-                        lost.Key,
-                        lost.RowToken,
-                        lost.Epoch));
-                    stops.Add((Stop(lost), false));
-                }
-            }
-
-            foreach (var (tenure, _) in stops)
-            {
-                tenure.Finishing = true;
-            }
-
-            foreach (var tenure in ended)
-            {
-                Remove(tenure);
-            }
+            plan = PlanLocked(read.Held, epoch, current, removalsBefore);
         }
 
-        foreach (var (tenure, release) in stops)
+        foreach (var (tenure, release) in plan.Stops)
         {
             _ = FinishStopAsync(tenure, release);
         }
 
-        foreach (var log in logs)
+        foreach (var log in plan.Logs)
         {
             log();
         }
 
-        foreach (var row in releases)
+        foreach (var row in plan.Releases)
         {
             await ReleaseAsync(row.Kind, row.Key, epoch, row.Token, cancellationToken).ConfigureAwait(false);
         }
@@ -358,16 +262,142 @@ internal sealed partial class UnitRuntime : IHostedService, IDisposable, IRunnin
             return;
         }
 
-        if (stale && starts.Count > 0)
+        if (plan.Stale && plan.Starts.Count > 0)
         {
             Nudge();
             return;
         }
 
-        foreach (var row in starts)
+        foreach (var row in plan.Starts)
         {
-            Start(row, epoch, readAt);
+            Start(row, epoch, read.At);
         }
+    }
+
+    private async Task<(IReadOnlyList<HeldRow> Held, long At)?> TryReadHeldAsync(long epoch, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var bound = Bound(cancellationToken);
+            var held = await rows.ReadHeldAsync(replicaId, epoch, bound.Token).ConfigureAwait(false);
+            return (held, time.GetTimestamp());
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "The own-row poll of epoch {Epoch} got no answer; the next poll reads again.", epoch);
+            return null;
+        }
+    }
+
+    private PassPlan PlanLocked(IReadOnlyList<HeldRow> held, long epoch, IReadOnlyList<string> current, long removalsBefore)
+    {
+        var plan = new PassPlan { Stale = removals != removalsBefore };
+        var seen = new HashSet<(string, string)>();
+        foreach (var read in held)
+        {
+            seen.Add((read.Kind, read.Key));
+            PlanRowLocked(read, epoch, current, plan);
+        }
+
+        var ended = new List<Tenure>();
+        foreach (var tenure in tenures.Values)
+        {
+            if (!tenure.IsRunning && tenure.LostEnded && !seen.Contains((tenure.Kind, tenure.Key)))
+            {
+                ended.Add(tenure);
+            }
+            else if (tenure.IsRunning && !seen.Contains((tenure.Kind, tenure.Key)))
+            {
+                var lost = tenure;
+                plan.Logs.Add(() => logger.LogWarning(
+                    "The row of {Kind}/{Key} is no longer tenure {Token} of epoch {Epoch}; the unit is stopped as lost.",
+                    lost.Kind,
+                    lost.Key,
+                    lost.RowToken,
+                    lost.Epoch));
+                plan.Stops.Add((Stop(lost), false));
+            }
+        }
+
+        foreach (var (tenure, _) in plan.Stops)
+        {
+            tenure.Finishing = true;
+        }
+
+        foreach (var tenure in ended)
+        {
+            Remove(tenure);
+        }
+
+        return plan;
+    }
+
+    private void PlanRowLocked(HeldRow read, long epoch, IReadOnlyList<string> current, PassPlan plan)
+    {
+        if (!kinds.TryGetValue(read.Kind, out var registered))
+        {
+            plan.Logs.Add(() => logger.LogWarning("Kind {Kind} of key {Key} is not registered on this replica; the row is released.", read.Kind, read.Key));
+            plan.Releases.Add(read);
+            return;
+        }
+
+        var ineligible = !registered.Kind.Options.Eligibility.IsEligible(current);
+        var givenUp = ineligible && !registered.Kind.Keyed;
+        var row = givenUp ? read with { ReleaseRequested = true } : read;
+        if (tenures.TryGetValue((read.Kind, read.Key), out var tenure))
+        {
+            PlanTenuredRowLocked(tenure, read, row, epoch, ineligible && registered.Kind.Keyed, givenUp, plan);
+        }
+        else if (row.ReleaseRequested)
+        {
+            if (givenUp)
+            {
+                plan.Logs.Add(() =>
+                {
+                    LogReleasedWithoutStarting(logger, read.Kind, read.Key, read.Token);
+                });
+            }
+
+            plan.Releases.Add(row);
+        }
+        else
+        {
+            plan.Starts.Add(row);
+        }
+    }
+
+    private void PlanTenuredRowLocked(Tenure tenure, HeldRow read, HeldRow row, long epoch, bool ineligibleKeyed, bool givenUp, PassPlan plan)
+    {
+        if (!tenure.IsRunning && tenure.LostEnded && (tenure.Epoch, tenure.RowToken) != (epoch, row.Token))
+        {
+            Remove(tenure);
+            (row.ReleaseRequested ? plan.Releases : plan.Starts).Add(row);
+            return;
+        }
+
+        if (ineligibleKeyed && tenure.IsRunning && !tenure.IneligibleWarned)
+        {
+            tenure.IneligibleWarned = true;
+            plan.Logs.Add(() => logger.LogWarning(
+                "{Kind}/{Key}: this replica no longer passes the keyed kind's eligibility filter, and keeps the key until it drains, fences, stops or crashes, or the resource is ended.",
+                read.Kind,
+                read.Key));
+        }
+
+        Judge(tenure, row, epoch, givenUp, plan.Releases, plan.Stops, plan.Logs);
+    }
+
+    private sealed class PassPlan
+    {
+        public List<HeldRow> Releases { get; } = [];
+
+        public List<HeldRow> Starts { get; } = [];
+
+        public List<(Tenure Tenure, bool Release)> Stops { get; } = [];
+
+        public List<Action> Logs { get; } = [];
+
+        public bool Stale { get; init; }
     }
 
     private void Remove(Tenure tenure)
@@ -567,45 +597,7 @@ internal sealed partial class UnitRuntime : IHostedService, IDisposable, IRunnin
                 TenureStarted?.Invoke();
             }
 
-            var delay = InitialStartRetryDelay;
-            while (true)
-            {
-                try
-                {
-                    await tenure.Unit.OnAcquiredAsync(tenure, tenure.StopSource.Token).ConfigureAwait(false);
-                    break;
-                }
-                catch (OperationCanceledException) when (tenure.StopSource.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    if (tenure.StopSource.IsCancellationRequested)
-                    {
-                        logger.LogError(exception, "OnAcquiredAsync of {Kind}/{Key} tenure {Token} threw while stopping.", tenure.Kind, tenure.Key, tenure.RowToken);
-                        break;
-                    }
-
-                    logger.LogError(exception, "OnAcquiredAsync of {Kind}/{Key} tenure {Token} threw; it runs again in {Delay}.", tenure.Kind, tenure.Key, tenure.RowToken, delay);
-
-                    try
-                    {
-                        await Task.Delay(delay, time, tenure.StopSource.Token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (tenure.StopSource.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    if (tenure.StopSource.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, MaximumStartRetryDelay.TotalSeconds));
-                }
-            }
+            await RetryOnAcquiredAsync(tenure).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (tenure.StopSource.IsCancellationRequested)
         {
@@ -613,6 +605,53 @@ internal sealed partial class UnitRuntime : IHostedService, IDisposable, IRunnin
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             logger.LogError(exception, "Starting {Kind}/{Key} tenure {Token} failed.", tenure.Kind, tenure.Key, tenure.RowToken);
+        }
+    }
+
+    private async Task RetryOnAcquiredAsync(Tenure tenure)
+    {
+        var delay = InitialStartRetryDelay;
+        while (true)
+        {
+            try
+            {
+                await tenure.Unit.OnAcquiredAsync(tenure, tenure.StopSource.Token).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (tenure.StopSource.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                if (tenure.StopSource.IsCancellationRequested)
+                {
+                    logger.LogError(exception, "OnAcquiredAsync of {Kind}/{Key} tenure {Token} threw while stopping.", tenure.Kind, tenure.Key, tenure.RowToken);
+                    return;
+                }
+
+                logger.LogError(exception, "OnAcquiredAsync of {Kind}/{Key} tenure {Token} threw; it runs again in {Delay}.", tenure.Kind, tenure.Key, tenure.RowToken, delay);
+
+                if (!await TryDelayAsync(delay, tenure.StopSource).ConfigureAwait(false) || tenure.StopSource.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, MaximumStartRetryDelay.TotalSeconds));
+            }
+        }
+    }
+
+    private async Task<bool> TryDelayAsync(TimeSpan delay, CancellationTokenSource stop)
+    {
+        try
+        {
+            await Task.Delay(delay, time, stop.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            return false;
         }
     }
 

@@ -65,35 +65,10 @@ internal sealed partial class DrainCoordinator
             await ReachAsync(MembershipFaultPoints.DrainAfterStep1).ConfigureAwait(false);
         }
 
-        if (cell.Effects.HasFlag(MemberEffects.RunDrainSteps1To4) || cell.Effects.HasFlag(MemberEffects.RunDrainSteps2To4))
+        if ((cell.Effects.HasFlag(MemberEffects.RunDrainSteps1To4) || cell.Effects.HasFlag(MemberEffects.RunDrainSteps2To4))
+            && await RunStepsTwoToFourAsync(draining, context, epoch).ConfigureAwait(false))
         {
-            if (draining && TakenOver())
-            {
-                return ClusterDiagnostics.DrainTakenOver;
-            }
-
-            await ReleaseUnitsAsync(context).ConfigureAwait(false);
-            if (draining && TakenOver())
-            {
-                return ClusterDiagnostics.DrainTakenOver;
-            }
-
-            EmitStep(draining, 2);
-
-            EmitStep(draining, 3);
-            await ReachAsync(MembershipFaultPoints.DrainBeforeStep4).ConfigureAwait(false);
-            if (draining && TakenOver())
-            {
-                return ClusterDiagnostics.DrainTakenOver;
-            }
-
-            await RunAwaitedAsync(DrainStep.AwaitRequests, context).ConfigureAwait(false);
-            await ReachAsync(MembershipFaultPoints.DrainBeforeDrainingWrite).ConfigureAwait(false);
-            if (draining && !gate.BeginDrainStep4())
-            {
-                logger.LogWarning("A fence took over the drain of epoch {Epoch}; the draining write is skipped.", epoch);
-                return ClusterDiagnostics.DrainTakenOver;
-            }
+            return ClusterDiagnostics.DrainTakenOver;
         }
 
         string? outcome = null;
@@ -109,6 +84,39 @@ internal sealed partial class DrainCoordinator
         }
 
         return outcome;
+    }
+
+    private async Task<bool> RunStepsTwoToFourAsync(bool draining, DrainContext context, long epoch)
+    {
+        if (draining && TakenOver())
+        {
+            return true;
+        }
+
+        await ReleaseUnitsAsync(context).ConfigureAwait(false);
+        if (draining && TakenOver())
+        {
+            return true;
+        }
+
+        EmitStep(draining, 2);
+
+        EmitStep(draining, 3);
+        await ReachAsync(MembershipFaultPoints.DrainBeforeStep4).ConfigureAwait(false);
+        if (draining && TakenOver())
+        {
+            return true;
+        }
+
+        await RunAwaitedAsync(DrainStep.AwaitRequests, context).ConfigureAwait(false);
+        await ReachAsync(MembershipFaultPoints.DrainBeforeDrainingWrite).ConfigureAwait(false);
+        if (draining && !gate.BeginDrainStep4())
+        {
+            logger.LogWarning("A fence took over the drain of epoch {Epoch}; the draining write is skipped.", epoch);
+            return true;
+        }
+
+        return false;
     }
 
     private bool TakenOver()

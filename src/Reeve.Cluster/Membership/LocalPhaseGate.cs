@@ -384,33 +384,8 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
                 return cell;
             }
 
-            if (cell.ModelAction == MembershipActions.Rejoin)
-            {
-                events.Emit(new ModelEvent(MembershipActions.Rejoin, new Dictionary<string, object?> { [EpochKey] = epoch, ["exit"] = cell.To == ReplicaPhase.Exited }));
-                var exits = cell.To == ReplicaPhase.Exited;
-                ClusterDiagnostics.Rejoins.Add(1, new KeyValuePair<string, object?>("decision", exits ? ClusterDiagnostics.DecisionHigherEpoch : ClusterDiagnostics.DecisionRejoin));
-                if (!exits)
-                {
-                    outOfServiceSince ??= currentFence?.Step0At;
-                }
-            }
-
-            if (cell.ModelAction is MembershipActions.Activate or MembershipActions.EnterServing)
-            {
-                var data = new Dictionary<string, object?>(payload ?? new Dictionary<string, object?>()) { [EpochKey] = epoch };
-                events.Emit(new ModelEvent(cell.ModelAction, data));
-            }
-
-            if (cell.ModelAction == MembershipActions.Drain1)
-            {
-                events.Emit(new ModelEvent(MembershipActions.Drain1, new Dictionary<string, object?> { [EpochKey] = epoch }));
-            }
-
-            if (cell.ModelAction == LogActions.LoadDone)
-            {
-                events.Emit(new ModelEvent(LogActions.LoadDone, new Dictionary<string, object?> { [EpochKey] = epoch }));
-            }
-
+            NoteRejoinLocked(cell);
+            EmitTransitionEventLocked(cell, payload);
             if (cell.To == ReplicaPhase.Starting)
             {
                 epoch = null;
@@ -420,6 +395,41 @@ internal sealed class LocalPhaseGate : IPhaseGate, IDisposable
 
             SetPhaseLocked(cell.To);
             return cell;
+        }
+    }
+
+    private void NoteRejoinLocked(MemberTransition cell)
+    {
+        if (cell.ModelAction != MembershipActions.Rejoin)
+        {
+            return;
+        }
+
+        events.Emit(new ModelEvent(MembershipActions.Rejoin, new Dictionary<string, object?> { [EpochKey] = epoch, ["exit"] = cell.To == ReplicaPhase.Exited }));
+        var exits = cell.To == ReplicaPhase.Exited;
+        ClusterDiagnostics.Rejoins.Add(1, new KeyValuePair<string, object?>("decision", exits ? ClusterDiagnostics.DecisionHigherEpoch : ClusterDiagnostics.DecisionRejoin));
+        if (!exits)
+        {
+            outOfServiceSince ??= currentFence?.Step0At;
+        }
+    }
+
+    private void EmitTransitionEventLocked(MemberTransition cell, IReadOnlyDictionary<string, object?>? payload)
+    {
+        if (cell.ModelAction is MembershipActions.Activate or MembershipActions.EnterServing)
+        {
+            var data = new Dictionary<string, object?>(payload ?? new Dictionary<string, object?>()) { [EpochKey] = epoch };
+            events.Emit(new ModelEvent(cell.ModelAction, data));
+        }
+
+        if (cell.ModelAction == MembershipActions.Drain1)
+        {
+            events.Emit(new ModelEvent(MembershipActions.Drain1, new Dictionary<string, object?> { [EpochKey] = epoch }));
+        }
+
+        if (cell.ModelAction == LogActions.LoadDone)
+        {
+            events.Emit(new ModelEvent(LogActions.LoadDone, new Dictionary<string, object?> { [EpochKey] = epoch }));
         }
     }
 

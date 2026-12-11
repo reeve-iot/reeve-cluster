@@ -36,37 +36,7 @@ internal sealed class ReconcilerGraph
         for (var i = 0; i < reconcilers.Count; i++)
         {
             var type = names[i];
-            var list = reconcilers[i].DependsOn
-                ?? throw new ClusterConfigurationException(
-                    ClusterConfigurationReason.ReconcilerDependencyUnknown, $"The DependsOn of the reconciler of '{type}' is null.");
-            var edges = new SortedSet<int>();
-            foreach (var dependency in list)
-            {
-                if (string.IsNullOrEmpty(dependency))
-                {
-                    throw new ClusterConfigurationException(
-                        ClusterConfigurationReason.ReconcilerDependencyUnknown, $"The DependsOn of the reconciler of '{type}' holds a null or empty name.");
-                }
-
-                if (!positions.TryGetValue(dependency, out var position))
-                {
-                    throw new ClusterConfigurationException(
-                        ClusterConfigurationReason.ReconcilerDependencyUnknown,
-                        $"The reconciler of '{type}' depends on '{dependency}', which no registered reconciler owns.");
-                }
-
-                if (position >= i)
-                {
-                    throw new ClusterConfigurationException(
-                        ClusterConfigurationReason.ReconcilerDependencyNotEarlier,
-                        position == i
-                            ? $"The reconciler of '{type}' (position {i}) depends on itself."
-                            : $"The reconciler of '{type}' (position {i}) depends on '{dependency}' (position {position}), which is not registered before it; a dependency is declared earlier, which also rules out a cycle.");
-                }
-
-                edges.Add(position);
-            }
-
+            var edges = EdgesOf(reconcilers[i], type, i, positions);
             if (edges.Count > 0)
             {
                 declared.TryAdd(type, [.. edges.Select(p => names[p])]);
@@ -74,6 +44,47 @@ internal sealed class ReconcilerGraph
         }
 
         return new ReconcilerGraph(names, declared.ToFrozenDictionary(StringComparer.Ordinal));
+    }
+
+    private static SortedSet<int> EdgesOf(IReconciler reconciler, string type, int index, Dictionary<string, int> positions)
+    {
+        var list = reconciler.DependsOn
+            ?? throw new ClusterConfigurationException(
+                ClusterConfigurationReason.ReconcilerDependencyUnknown, $"The DependsOn of the reconciler of '{type}' is null.");
+        var edges = new SortedSet<int>();
+        foreach (var dependency in list)
+        {
+            edges.Add(EarlierPosition(type, dependency, index, positions));
+        }
+
+        return edges;
+    }
+
+    private static int EarlierPosition(string type, string dependency, int index, Dictionary<string, int> positions)
+    {
+        if (string.IsNullOrEmpty(dependency))
+        {
+            throw new ClusterConfigurationException(
+                ClusterConfigurationReason.ReconcilerDependencyUnknown, $"The DependsOn of the reconciler of '{type}' holds a null or empty name.");
+        }
+
+        if (!positions.TryGetValue(dependency, out var position))
+        {
+            throw new ClusterConfigurationException(
+                ClusterConfigurationReason.ReconcilerDependencyUnknown,
+                $"The reconciler of '{type}' depends on '{dependency}', which no registered reconciler owns.");
+        }
+
+        if (position >= index)
+        {
+            throw new ClusterConfigurationException(
+                ClusterConfigurationReason.ReconcilerDependencyNotEarlier,
+                position == index
+                    ? $"The reconciler of '{type}' (position {index}) depends on itself."
+                    : $"The reconciler of '{type}' (position {index}) depends on '{dependency}' (position {position}), which is not registered before it; a dependency is declared earlier, which also rules out a cycle.");
+        }
+
+        return position;
     }
 
     public IReadOnlyList<string> DependenciesOf(string type) => dependencies.TryGetValue(type, out var list) ? list : [];

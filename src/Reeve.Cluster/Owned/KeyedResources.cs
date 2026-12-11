@@ -80,25 +80,35 @@ internal sealed partial class KeyedResources : IKeyedResources
                 return CreateOutcome.Stopping;
             }
 
-            using var timer = Timer();
-            using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
-            var token = statement switch
-            {
-                OwnedStatement.Insert => await rows.InsertAsync(kind, key, replicaId, epoch, bound.Token).ConfigureAwait(false),
-                OwnedStatement.Take => await rows.TakeAsync(kind, key, read.Row!.Value, replicaId, epoch, bound.Token).ConfigureAwait(false),
-                _ => throw new InvalidOperationException($"The creator has no statement for a row that is {read.Condition}."),
-            };
+            var token = await WriteCreatorRowAsync(statement, read, kind, key, epoch, cancellationToken).ConfigureAwait(false);
             if (token is not null)
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    var safeKind = LogText.Safe(kind);
-                    var safeKey = LogText.Safe(key);
-                    LogCreated(logger, safeKind, safeKey, token, read.Condition);
-                }
+                NoteCreated(kind, key, token, read.Condition);
                 nudge();
                 return CreateOutcome.Created;
             }
+        }
+    }
+
+    private async Task<long?> WriteCreatorRowAsync(OwnedStatement? statement, OwnedRead read, string kind, string key, long epoch, CancellationToken cancellationToken)
+    {
+        using var timer = Timer();
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+        return statement switch
+        {
+            OwnedStatement.Insert => await rows.InsertAsync(kind, key, replicaId, epoch, bound.Token).ConfigureAwait(false),
+            OwnedStatement.Take => await rows.TakeAsync(kind, key, read.Row!.Value, replicaId, epoch, bound.Token).ConfigureAwait(false),
+            _ => throw new InvalidOperationException($"The creator has no statement for a row that is {read.Condition}."),
+        };
+    }
+
+    private void NoteCreated(string kind, string key, long? token, OwnedCondition condition)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            var safeKind = LogText.Safe(kind);
+            var safeKey = LogText.Safe(key);
+            LogCreated(logger, safeKind, safeKey, token, condition);
         }
     }
 
