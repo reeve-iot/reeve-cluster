@@ -116,6 +116,31 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         return Task.CompletedTask;
     }
 
+    private static void RefuseDeferredCascadeTiming(DbContext context)
+    {
+        if (context.ChangeTracker.CascadeDeleteTiming == CascadeTiming.OnSaveChanges || context.ChangeTracker.DeleteOrphansTiming == CascadeTiming.OnSaveChanges)
+        {
+            throw new InvalidOperationException(
+                "The capture needs ChangeTracker.CascadeDeleteTiming and DeleteOrphansTiming to be Immediate or Never: under OnSaveChanges "
+                + "EF deletes dependents after the interceptor read the changes, and their entries would be lost.");
+        }
+    }
+
+    private InvalidOperationException WriteOutsideClusterScope(DbContext context, List<ChangeEntry> entries)
+    {
+        var entities = string.Join(", ", context.ChangeTracker.Entries()
+            .Where(entry => entry.State is (EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                && mapping.Find(entry.Metadata.ClrType) is not null)
+            .Select(entry => entry.Metadata.ClrType.FullName)
+            .Distinct());
+        var subject = entities.Length > 0
+            ? $"mapped entity {entities}"
+            : $"mapped aggregate type {string.Join(", ", entries.Select(entry => entry.AggregateType).Distinct())} (through an owned, many-to-many or cascade change)";
+        return RefuseSave(
+            $"A write to {subject} ran inside an HTTP request outside the live cluster scope opened by UseReeveCluster(). "
+            + "Nothing was written.", ClusterConfigurationReason.WriteOutsideClusterScope, emitEvent: false);
+    }
+
     private void Saving(DbContext? context)
     {
         if (context is null)
@@ -123,30 +148,14 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
             return;
         }
 
-        if (context.ChangeTracker.CascadeDeleteTiming == CascadeTiming.OnSaveChanges || context.ChangeTracker.DeleteOrphansTiming == CascadeTiming.OnSaveChanges)
-        {
-            throw new InvalidOperationException(
-                "The capture needs ChangeTracker.CascadeDeleteTiming and DeleteOrphansTiming to be Immediate or Never: under OnSaveChanges "
-                + "EF deletes dependents after the interceptor read the changes, and their entries would be lost.");
-        }
-
+        RefuseDeferredCascadeTiming(context);
         var entries = EntryCapture.Entries(context, mapping);
         var ambient = scopes.CurrentWriter;
         var transaction = context.Database.CurrentTransaction?.GetDbTransaction();
         var commitScope = transaction is null ? ambient : ScopeForSave(context, transaction, ambient);
         if (entries.Count > 0 && HttpRequestFlow.IsInside && commitScope.UnlessEnded() is null)
         {
-            var entities = string.Join(", ", context.ChangeTracker.Entries()
-                .Where(entry => entry.State is (EntityState.Added or EntityState.Modified or EntityState.Deleted)
-                    && mapping.Find(entry.Metadata.ClrType) is not null)
-                .Select(entry => entry.Metadata.ClrType.FullName)
-                .Distinct());
-            var subject = entities.Length > 0
-                ? $"mapped entity {entities}"
-                : $"mapped aggregate type {string.Join(", ", entries.Select(entry => entry.AggregateType).Distinct())} (through an owned, many-to-many or cascade change)";
-            throw RefuseSave(
-                $"A write to {subject} ran inside an HTTP request outside the live cluster scope opened by UseReeveCluster(). "
-                + "Nothing was written.", ClusterConfigurationReason.WriteOutsideClusterScope, emitEvent: false);
+            throw WriteOutsideClusterScope(context, entries);
         }
 
         if (entries.Count > 0 || ambient is { Kind: ClusterScopeKind.ClientRequest })
@@ -172,23 +181,17 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
                 + "changes would commit without their change-log entries. Nothing was written.");
         }
 
-        Pair? taker = null;
-        lock (gate)
+        if (transaction is null)
         {
-            if (transaction is null)
+            lock (gate)
             {
                 saves.AddOrUpdate(context, new SaveState(entries));
-                return;
             }
 
-            if (TryFind(context, transaction, out var own))
-            {
-                taker = own.BeganThroughEf ? own : BeginningPairFor(transaction, ambient);
-            }
-
-            taker?.Entries.AddRange(entries);
+            return;
         }
 
+        var taker = TakeEntries(context, transaction, ambient, entries);
         if (taker is null)
         {
             throw RefuseSave(
@@ -201,6 +204,21 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         }
 
         efTransactions.Holds(transaction, taker.Scope.UnlessEnded());
+    }
+
+    private Pair? TakeEntries(DbContext context, DbTransaction transaction, IClusterScopeWriter? ambient, List<ChangeEntry> entries)
+    {
+        lock (gate)
+        {
+            Pair? taker = null;
+            if (TryFind(context, transaction, out var own))
+            {
+                taker = own.BeganThroughEf ? own : BeginningPairFor(transaction, ambient);
+            }
+
+            taker?.Entries.AddRange(entries);
+            return taker;
+        }
     }
 
     private IClusterScopeWriter? ScopeForSave(DbContext context, DbTransaction transaction, IClusterScopeWriter? ambient)
@@ -412,7 +430,9 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
         return result;
     }
 
-    private async ValueTask CommittingAsync(DbTransaction transaction, DbContext? context, CancellationToken cancellationToken)
+    private readonly record struct CommitSnapshot(Pair? Mine, Pair? Beginning, bool Foreign, ChangeEntry[]? Entries, int Captured);
+
+    private CommitSnapshot SnapshotForCommit(DbTransaction transaction, DbContext? context)
     {
         Pair? mine = null;
         Pair? beginning = null;
@@ -439,41 +459,63 @@ internal sealed partial class ClusterCaptureInterceptor : ISaveChangesIntercepto
             }
         }
 
-        var own = mine is null ? scopes.CurrentWriter : mine.Scope;
-        var scope = beginning is not null && refusal.Refuses(beginning.Scope) ? beginning.Scope : own;
+        return new CommitSnapshot(mine, beginning, foreign, entries, captured);
+    }
+
+    private async ValueTask CommittingAsync(DbTransaction transaction, DbContext? context, CancellationToken cancellationToken)
+    {
+        var snapshot = SnapshotForCommit(transaction, context);
+        var own = snapshot.Mine is null ? scopes.CurrentWriter : snapshot.Mine.Scope;
+        var scope = snapshot.Beginning is not null && refusal.Refuses(snapshot.Beginning.Scope) ? snapshot.Beginning.Scope : own;
         if (refusal.Refuses(scope))
         {
-            var (refused, ended) = await changeLog.RefuseCommitAsync(transaction, scope!, refusedAppend: entries is not null).ConfigureAwait(false);
-
-            if (!ReferenceEquals(own, scope) && refusal.Refuses(own))
-            {
-                own!.RecordRefusedCommit();
-            }
-
-            if (ended)
-            {
-                EndAllGuarded(transaction);
-            }
-
-            throw refused;
+            throw await RefusedCommitAsync(transaction, own, scope, refusedAppend: snapshot.Entries is not null).ConfigureAwait(false);
         }
 
-        if (foreign)
+        if (snapshot.Foreign)
         {
-            throw new InvalidOperationException(context is null
-                ? "A commit that names no context cannot be attributed, and a context's captured configuration changes on this transaction "
-                  + "would commit without their change-log entries. Nothing was committed."
-                : "Another context holds captured configuration changes on this transaction: commit it through the context that began "
-                  + "it (IDbContextTransaction.Commit), which appends their change-log entries. Nothing was committed.");
+            throw ForeignHolderRefusal(context);
         }
 
-        if (entries is null)
+        if (snapshot.Entries is null)
         {
             return;
         }
 
+        await AppendCapturedAsync(transaction, snapshot.Mine!, snapshot.Entries, snapshot.Captured, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<InvalidOperationException> RefusedCommitAsync(
+        DbTransaction transaction, IClusterScopeWriter? own, IClusterScopeWriter? scope, bool refusedAppend)
+    {
+        var (refused, ended) = await changeLog.RefuseCommitAsync(transaction, scope!, refusedAppend).ConfigureAwait(false);
+
+        if (!ReferenceEquals(own, scope) && refusal.Refuses(own))
+        {
+            own!.RecordRefusedCommit();
+        }
+
+        if (ended)
+        {
+            EndAllGuarded(transaction);
+        }
+
+        return refused;
+    }
+
+    private static InvalidOperationException ForeignHolderRefusal(DbContext? context)
+    {
+        return new InvalidOperationException(context is null
+            ? "A commit that names no context cannot be attributed, and a context's captured configuration changes on this transaction "
+              + "would commit without their change-log entries. Nothing was committed."
+            : "Another context holds captured configuration changes on this transaction: commit it through the context that began "
+              + "it (IDbContextTransaction.Commit), which appends their change-log entries. Nothing was committed.");
+    }
+
+    private async ValueTask AppendCapturedAsync(DbTransaction transaction, Pair mine, ChangeEntry[] entries, int captured, CancellationToken cancellationToken)
+    {
         await faultPoints.ReachAsync(CaptureFaultPoints.CommittingBeforeAppend, cancellationToken).ConfigureAwait(false);
-        var appended = await changeLog.AppendAsync(transaction, entries, mine!.Scope, cancellationToken, () => EndAllGuarded(transaction)).ConfigureAwait(false);
+        var appended = await changeLog.AppendAsync(transaction, entries, mine.Scope, cancellationToken, () => EndAllGuarded(transaction)).ConfigureAwait(false);
         lock (gate)
         {
             mine.AppendedCount = captured;

@@ -170,33 +170,10 @@ internal sealed partial class AskRelay : IAskTransport, IAsyncDisposable
                 return step.Outcome!.Value;
             }
 
-            if (step.Action == CallerAction.Wait)
+            if (step.Action == CallerAction.Wait
+                && await AwaitOutcomeAsync(id, scope, signal, wait, takeEnds, connectionEvents).ConfigureAwait(false) is { } settled)
             {
-                var untilTaken = takeEnds;
-                while (!wait.IsCancellationRequested)
-                {
-                    if (untilTaken is { IsCancellationRequested: true })
-                    {
-                        untilTaken = null;
-                        using var takeBudget = new CancellationTokenSource(timings.WithdrawBudget, time);
-                        using var takeWithdrawEnds = CancellationTokenSource.CreateLinkedTokenSource(wait.Token, takeBudget.Token);
-                        var early = await cells.WithdrawAsync(id, scope, takeWithdrawEnds.Token).ConfigureAwait(false);
-                        if (AskRelayDecisions.AtTakeBound(early, wire.ConnectionEvents != connectionEvents) is { Action: CallerAction.End } settled)
-                        {
-                            return settled.Outcome!.Value;
-                        }
-
-                        continue;
-                    }
-
-                    using var woken = untilTaken is null ? null : CancellationTokenSource.CreateLinkedTokenSource(wait.Token, untilTaken.Token);
-                    await signal.WaitAsync(timings.PollInterval, time, woken?.Token ?? wait.Token).ConfigureAwait(false);
-                    var (cell, read) = await cells.ReadAsync(id, scope, wait.Token).ConfigureAwait(false);
-                    if (read && AskRelayDecisions.OnObserved(cell) is { Action: CallerAction.End } ended)
-                    {
-                        return ended.Outcome!.Value;
-                    }
-                }
+                return settled;
             }
 
             using var budget = new CancellationTokenSource(timings.WithdrawBudget, time);
@@ -210,6 +187,46 @@ internal sealed partial class AskRelay : IAskTransport, IAsyncDisposable
         }
     }
 
+    private async Task<DeliveryOutcome?> AwaitOutcomeAsync(
+        Guid id, RecordScope scope, ReplySignal signal, CancellationTokenSource wait, CancellationTokenSource? takeEnds, long connectionEvents)
+    {
+        var untilTaken = takeEnds;
+        while (!wait.IsCancellationRequested)
+        {
+            if (untilTaken is { IsCancellationRequested: true })
+            {
+                untilTaken = null;
+                var atTakeBound = await WithdrawAtTakeBoundAsync(id, scope, wait.Token, connectionEvents).ConfigureAwait(false);
+                if (atTakeBound is not null)
+                {
+                    return atTakeBound;
+                }
+
+                continue;
+            }
+
+            using var woken = untilTaken is null ? null : CancellationTokenSource.CreateLinkedTokenSource(wait.Token, untilTaken.Token);
+            await signal.WaitAsync(timings.PollInterval, time, woken?.Token ?? wait.Token).ConfigureAwait(false);
+            var (cell, read) = await cells.ReadAsync(id, scope, wait.Token).ConfigureAwait(false);
+            if (read && AskRelayDecisions.OnObserved(cell) is { Action: CallerAction.End } ended)
+            {
+                return ended.Outcome!.Value;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<DeliveryOutcome?> WithdrawAtTakeBoundAsync(Guid id, RecordScope scope, CancellationToken wait, long connectionEvents)
+    {
+        using var takeBudget = new CancellationTokenSource(timings.WithdrawBudget, time);
+        using var takeWithdrawEnds = CancellationTokenSource.CreateLinkedTokenSource(wait, takeBudget.Token);
+        var early = await cells.WithdrawAsync(id, scope, takeWithdrawEnds.Token).ConfigureAwait(false);
+        return AskRelayDecisions.AtTakeBound(early, wire.ConnectionEvents != connectionEvents) is { Action: CallerAction.End } settled
+            ? settled.Outcome!.Value
+            : null;
+    }
+
     private async Task SubscribeAsync(CancellationToken stop)
     {
         var channels = new (string Name, Action<byte[]> Handler)[]
@@ -221,28 +238,10 @@ internal sealed partial class AskRelay : IAskTransport, IAsyncDisposable
         var warned = false;
         while (!stop.IsCancellationRequested)
         {
-            Exception? failure = null;
-            foreach (var (name, handler) in channels)
+            var (stopped, failure) = await SubscribeMissingAsync(channels, held, stop).ConfigureAwait(false);
+            if (stopped)
             {
-                if (held.Contains(name))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    await wire.SubscribeAsync(name, handler, stop).ConfigureAwait(false);
-                    held.Add(name);
-                }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    failure = exception;
-                    wire.Unsubscribe(name);
-                }
+                return;
             }
 
             if (failure is null)
@@ -271,6 +270,36 @@ internal sealed partial class AskRelay : IAskTransport, IAsyncDisposable
                 return;
             }
         }
+    }
+
+    private async Task<(bool Stopped, Exception? Failure)> SubscribeMissingAsync(
+        (string Name, Action<byte[]> Handler)[] channels, HashSet<string> held, CancellationToken stop)
+    {
+        Exception? failure = null;
+        foreach (var (name, handler) in channels)
+        {
+            if (held.Contains(name))
+            {
+                continue;
+            }
+
+            try
+            {
+                await wire.SubscribeAsync(name, handler, stop).ConfigureAwait(false);
+                held.Add(name);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                return (true, null);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure = exception;
+                wire.Unsubscribe(name);
+            }
+        }
+
+        return (false, failure);
     }
 
     private void OnReply(byte[] message)

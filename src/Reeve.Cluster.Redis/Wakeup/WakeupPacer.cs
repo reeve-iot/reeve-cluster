@@ -57,38 +57,40 @@ internal sealed class WakeupPacer : IDisposable
             }
 
             var now = time.GetTimestamp();
-            if (lane.Timer is null && (lane.Last is not { } last || time.GetElapsedTime(last, now) >= interval))
+            if (lane.Timer is not null || (lane.Last is { } last && time.GetElapsedTime(last, now) < interval))
             {
-                lane.Last = now;
-            }
-            else
-            {
-                var target = wakeup.Target ?? string.Empty;
-                if (lane.Pending.TryGetValue(target, out var held))
-                {
-                    lane.Pending[target] = held.Seq >= wakeup.Seq ? held : wakeup;
-                }
-                else if (lane.Pending.Count < MaxPendingTargets)
-                {
-                    lane.Pending[target] = wakeup;
-                }
-                else
-                {
-                    Dropped++;
-                }
-
-                if (lane.Timer is null)
-                {
-                    var wait = interval - time.GetElapsedTime(lane.Last!.Value, now);
-                    var kind = wakeup.Kind;
-                    lane.Timer = time.CreateTimer(_ => Flush(kind), null, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
-                }
-
+                Hold(lane, wakeup, now);
                 return;
             }
+
+            lane.Last = now;
         }
 
         deliver(wakeup);
+    }
+
+    private void Hold(Lane lane, Wakeup wakeup, long now)
+    {
+        var target = wakeup.Target ?? string.Empty;
+        if (lane.Pending.TryGetValue(target, out var held))
+        {
+            lane.Pending[target] = held.Seq >= wakeup.Seq ? held : wakeup;
+        }
+        else if (lane.Pending.Count < MaxPendingTargets)
+        {
+            lane.Pending[target] = wakeup;
+        }
+        else
+        {
+            Dropped++;
+        }
+
+        if (lane.Timer is null)
+        {
+            var wait = interval - time.GetElapsedTime(lane.Last!.Value, now);
+            var kind = wakeup.Kind;
+            lane.Timer = time.CreateTimer(_ => Flush(kind), null, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        }
     }
 
     public void Dispose()

@@ -35,27 +35,37 @@ internal sealed class RedisStartupCheck(
         var primaries = redis.GetServers().Where(s => s.IsConnected && !s.IsReplica).ToList();
         if (primaries.Count == 0)
         {
-            if (refusesUnreachable && options.Value.CheckEvictionPolicy)
-            {
-                throw Refusal("No connected Redis primary is available to check its eviction policy.");
-            }
-
-            logger.LogWarning("Redis is not connected at start; its version and eviction policy are not checked (RedisFence, a Redis claim, a Redis single-flight and a Redis slot need Redis 6.2.5 or later; every Redis primitive needs maxmemory-policy noeviction).");
+            WarnUnreachable(refusesUnreachable);
             return;
         }
 
         if (hasRedisFence || requirements.Count > 0)
         {
-            var needs = string.Join(", ", (hasRedisFence ? RedisFenceRequirement : []).Concat(requirements.Select(p => $"the Redis {p}")));
-            foreach (var server in primaries)
-            {
-                Throw(EvaluateVersion(server.EndPoint, server.Version, needs));
-            }
+            CheckVersions(primaries, hasRedisFence, requirements);
         }
 
         if (options.Value.CheckEvictionPolicy && checksPolicy)
         {
             await CheckPoliciesAsync(refusesUnreachable, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private void WarnUnreachable(bool refusesUnreachable)
+    {
+        if (refusesUnreachable && options.Value.CheckEvictionPolicy)
+        {
+            throw Refusal("No connected Redis primary is available to check its eviction policy.");
+        }
+
+        logger.LogWarning("Redis is not connected at start; its version and eviction policy are not checked (RedisFence, a Redis claim, a Redis single-flight and a Redis slot need Redis 6.2.5 or later; every Redis primitive needs maxmemory-policy noeviction).");
+    }
+
+    private static void CheckVersions(List<IServer> primaries, bool hasRedisFence, List<string> requirements)
+    {
+        var needs = string.Join(", ", (hasRedisFence ? RedisFenceRequirement : []).Concat(requirements.Select(p => $"the Redis {p}")));
+        foreach (var server in primaries)
+        {
+            Throw(EvaluateVersion(server.EndPoint, server.Version, needs));
         }
     }
 
