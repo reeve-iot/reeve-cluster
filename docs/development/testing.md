@@ -20,7 +20,7 @@ durable-command state machines, each primitive's fail-closed outcome) are unit t
 
 | Lane | What runs | In CI | Locally |
 |---|---|---|---|
-| Pull request | Build (with the `RC` diagnostics), `Unit.`, `Arch.` and `Analyzers.`. No containers. | `CI` workflow, on every pull request and every push to `main` | `dotnet test tests/Reeve.Cluster.Tests -c Release`, and the same for `tests/Reeve.Cluster.ArchitectureTests` and `tests/Reeve.Cluster.Analyzers.Tests` |
+| Pull request | Build (with the `RC` diagnostics), `Unit.`, `Arch.` and `Analyzers.`. No containers. | `CI` workflow, on every pull request and every push to `main` that changes a path the job depends on | `dotnet test tests/Reeve.Cluster.Tests -c Release`, and the same for `tests/Reeve.Cluster.ArchitectureTests` and `tests/Reeve.Cluster.Analyzers.Tests` |
 | Linearizability checker | `go test` over the fixtures | `CI` workflow | `cd tests/linearizability-checker && go test ./...` |
 | Integration | `Int.` and `Harness.`, `Category!=MixedVersion`, with the Go checker built and passed in `REEVE_LINEARIZABILITY_CHECKER` | `Integration` workflow: nightly, on demand, and before every release (the `Release` workflow runs it first) | One or two named classes (below) |
 | Nightly | Tests marked `Category=Nightly`: the linearizability workload at its larger run count and the Redis Cluster run | The `nightly` job of the `Integration` workflow, on the schedule or when a manual run sets the `nightly` input. It sets `REEVE_NIGHTLY=true`. | `REEVE_NIGHTLY=true dotnet test <project> --filter Category=Nightly` |
