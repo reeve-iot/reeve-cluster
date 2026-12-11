@@ -101,7 +101,8 @@ func TestModelDescribesAndSteps(t *testing.T) {
 	if ok, _ := model.Step(state{8, 6}, input{}, read); ok {
 		t.Fatal("a read disagreeing on a register must fail")
 	}
-	if model.Hash(state{7, 6}) != model.Hash(state{7, 6}) || model.Hash(state{7, 6}) == model.Hash(state{6, 7}) {
+	hash := model.Hash(state{7, 6})
+	if hash != model.Hash(state{7, 6}) || hash == model.Hash(state{6, 7}) {
 		t.Fatal("hash must be stable and tell states apart")
 	}
 	if !model.Equal(state{1, 2}, state{1, 2}) || model.Equal(state{1, 2}, state{2, 1}) {
