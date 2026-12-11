@@ -9,9 +9,9 @@ major change.
 
 ### Changed
 
-- No method of the library is above the cognitive complexity limit of 15 (Sonar rule S3776) any more, and the CI job
-  fails when one is. The capture, the applier, the read index, the owned-unit runtime, the claims, the commands, the
-  Redis relay and the options validator are split into smaller methods. Behaviour and the public API are unchanged.
+- No method of the library is above the cognitive complexity limit of 15 (Sonar rule S3776) any more. The capture, the applier, the read
+  index, the owned-unit runtime, the claims, the commands, the Redis relay and the options validator are split into
+  smaller methods. Behaviour and the public API are unchanged.
 
 ## 1.2.3 - 2026-12-10
 
