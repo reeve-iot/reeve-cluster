@@ -14,7 +14,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    env:
+      ALL: ${{ github.event_name != 'push' && github.event_name != 'pull_request' }}
+    outputs:
+      dotnet: ${{ env.ALL == 'true' || steps.base.outputs.all == 'true' || steps.filter.outputs.dotnet == 'true' }}
+      go: ${{ env.ALL == 'true' || steps.base.outputs.all == 'true' || steps.filter.outputs.go == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.ALL != 'true'
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+          persist-credentials: false
+      - name: Find the last green run on main
+        id: base
+        if: env.ALL != 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')"
+          if [ -n "$sha" ] && git merge-base --is-ancestor "$sha" HEAD; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "all=false" >> "$GITHUB_OUTPUT"
+            echo "Comparing with the last green run on main: $sha"
+          else
+            echo "all=true" >> "$GITHUB_OUTPUT"
+            echo "No usable green run on main (found: '${sha}'); every job runs"
+          fi
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: env.ALL != 'true' && steps.base.outputs.all != 'true'
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          filters: |
+            dotnet:
+              - '.github/workflows/ci.yml'
+              - '.editorconfig'
+              - '.config/**'
+              - '.github/sonarqube/**'
+              - 'Directory.Build.props'
+              - 'Directory.Build.targets'
+              - 'Directory.Packages.props'
+              - 'Reeve.Cluster.slnx'
+              - 'samples/**'
+              - 'src/**'
+              - 'tests/**'
+              - 'tools/**'
+            go:
+              - '.github/workflows/ci.yml'
+              - 'tests/linearizability-checker/**'
+
   build-and-test:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -50,6 +110,8 @@ jobs:
         run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
   linearizability-checker:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

@@ -17,8 +17,9 @@ dotnet test tests/Reeve.Cluster.ArchitectureTests -c Release --no-build  # rules
 dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build     # the build's source and SQL rules
 ```
 
-Every pull request runs these three test projects and `go test` of the linearizability checker (the `CI` workflow).
-[Testing](testing.md) describes the other lanes.
+Every pull request that changes a path a job depends on runs these three test projects and `go test` of the
+linearizability checker (the `CI` workflow); a change to the documentation alone runs neither. [Testing](testing.md)
+describes the other lanes.
 
 Every project targets `net11.0`, set once in `Directory.Build.props`, and builds against EF Core 11 and Npgsql 11.
 `dotnet tool restore` installs `dotnet-ef` from `.config/dotnet-tools.json`, for [migrations](migrations.md).
