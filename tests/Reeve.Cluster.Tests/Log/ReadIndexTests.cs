@@ -330,6 +330,23 @@ public sealed class ReadIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task A_fence_start_that_passes_during_the_first_head_read_refuses_without_a_pin()
+    {
+        ToServing();
+        time.Advance(TimeSpan.FromSeconds(20));
+        await PublishAsync(3);
+        store.Head = 3;
+        store.OnRead = () => time.Advance(TimeSpan.FromSeconds(2.5));
+
+        var result = await index.EnterAsync(scope, wait: true, CancellationToken.None).WaitAsync(Wait);
+
+        Assert.Equal(ReadIndexOutcome.NotServing, result.Outcome);
+        Assert.Equal(ServingCheckOutcome.FenceStartPassed, result.Refusal!.Value.Outcome);
+        Assert.Null(scope.PinnedGeneration);
+        Assert.DoesNotContain("QPin", Actions);
+    }
+
+    [Fact]
     public async Task A_pause_between_the_wait_and_the_pin_that_outlasts_fence_start_refuses_the_pin()
     {
         ToServing();
@@ -456,6 +473,8 @@ public sealed class ReadIndexTests : IDisposable
 
         public bool Hang { get; set; }
 
+        public Action? OnRead { get; set; }
+
         public int FailNext { get; set; }
 
         public int Reads => Volatile.Read(ref reads);
@@ -467,6 +486,7 @@ public sealed class ReadIndexTests : IDisposable
             Asked.Enqueue(cursor);
             LastToken = cancellationToken;
             Interlocked.Increment(ref reads);
+            OnRead?.Invoke();
             if (Hang)
             {
                 await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, cancellationToken);
