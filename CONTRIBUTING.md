@@ -40,10 +40,11 @@ Each job runs only when a path it depends on changed: a change to the documentat
 `src/` alone skips the checker's tests. The `changes` job in `ci.yml` lists the paths behind each job; when a job
 starts reading files from a new place, add that place to its list. A change to `ci.yml` runs every job, and so does a
 run started by hand. A push to `main` is compared with the last green run on `main`, so areas changed by a run that was
-replaced or failed are tested by the next one. A job that is left out reports success. The SonarQube Cloud analysis
-runs inside `build-and-test` and is left out with it, so a change to any workflow file or to `renovate.json`, which the
-analysis reads, runs that job. The `Integration` workflow is not filtered: it runs nightly, by hand and before a
-release.
+replaced or failed are tested by the next one. A job that is left out is skipped, which does not block a merge. The
+SonarQube Cloud analysis runs inside `build-and-test` and is left out with it, so a change to any workflow file or to
+`renovate.json`, which the analysis reads, runs that job. The `Integration` workflow is not filtered: it runs nightly,
+by hand and before a release. Moving or deleting the root `README.md`, which `dotnet pack` includes, is not caught. A
+README inside `samples/` belongs to its sample and runs the job.
 
 ## Releasing
 
