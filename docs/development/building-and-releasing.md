@@ -88,6 +88,11 @@ shell tools), and everything else about the analysis lives in
 settings and the rules the repository turns off. SonarQube Cloud raises only rules scoped to test code in the test
 projects, the harness included.
 
+No method may exceed a cognitive complexity of 15 (S3776). After the analysis, the job asks SonarQube Cloud for
+open S3776 issues on the pull request or branch and fails if there is one; split the method rather than raising the
+limit. An issue marked Accepted or False positive in SonarQube Cloud does not count, so that is the one deliberate way
+past the check.
+
 | Rule | Why it is off |
 |---|---|
 | S108 empty block | An empty `catch` of a named exception is the deliberate form here, and the rule asks for a comment, which the code does not carry. Swallowing a generic exception is still caught by S2486. |
@@ -102,7 +107,6 @@ projects, the harness included.
 | S2699 test without an assertion | Tests prove behaviour through awaited signals and shared helpers that the rule does not recognise. |
 | S3236 caller information passed explicitly | A guard on a member of an argument passes the argument's name, so `ParamName` names a parameter, as S3928 asks. |
 | S6667 exception not passed to the log call | An expected condition, such as a timeout the code waits for or a lost race, is logged as a sentence; its stack trace says nothing. |
-| S3776 cognitive complexity | Engine and reconcile loops keep one decision in one method on purpose. Splitting it to meet a fixed threshold, which only the quality profile can change, scatters that decision across helpers. |
 | S107 too many parameters | Constructors take their injected dependencies, and internal helpers take the state they work on explicitly. A parameter object made only to lower the count adds a type without making the code clearer. |
 
 The rule turned off in the other languages:

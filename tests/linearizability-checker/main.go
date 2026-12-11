@@ -147,45 +147,86 @@ func load(path string) (Header, []Op) {
 	return hdr, ops
 }
 
+type registerKey struct {
+	t int
+	v int32
+}
+
 func build(hdr Header, ops []Op) ([]porcupine.Operation, summary) {
+	idx := typeIndex(hdr.Types)
+	sum := summary{Operations: len(ops)}
+	validateOps(hdr, idx, ops)
+	observed := observedReads(idx, ops)
+	var h []porcupine.Operation
+	for _, o := range ops {
+		var op porcupine.Operation
+		var keep bool
+		switch o.Kind {
+		case "write":
+			op, keep = writeOperation(o, idx, observed, &sum)
+		case "read":
+			op, keep = readOperation(o, hdr, idx, &sum)
+		default:
+			fail("op %d: kind %q", o.ID, o.Kind)
+		}
+		if keep {
+			h = append(h, op)
+		}
+	}
+	sort.Slice(h, func(i, j int) bool { return h[i].Call < h[j].Call })
+	sum.Checked = len(h)
+	return h, sum
+}
+
+func typeIndex(types []string) map[string]int {
 	idx := map[string]int{}
-	for i, t := range hdr.Types {
+	for i, t := range types {
 		idx[t] = i
 	}
-	sum := summary{Operations: len(ops)}
-	type key struct {
-		t int
-		v int32
-	}
-	seen := map[key]bool{}
+	return idx
+}
+
+func validateOps(hdr Header, idx map[string]int, ops []Op) {
+	seen := map[registerKey]bool{}
 	for t, v := range hdr.Initial {
-		seen[key{idx[t], v}] = true
+		seen[registerKey{idx[t], v}] = true
 	}
 	for _, o := range ops {
-		for t := range o.Reads {
-			if _, ok := idx[t]; !ok {
-				fail("op %d: read of %q, which is not in types", o.ID, t)
-			}
-		}
-		for _, t := range o.Skipped {
-			if _, ok := idx[t]; !ok {
-				fail("op %d: skipped %q, which is not in types", o.ID, t)
-			}
-		}
+		validateReadTypes(o, idx)
 		if o.Kind == "write" {
-			for t, v := range o.Writes {
-				ti, ok := idx[t]
-				if !ok || v == 0 {
-					fail("op %d: unknown type %q or value 0", o.ID, t)
-				}
-				if seen[key{ti, v}] {
-					fail("op %d: value %d of %q written twice; values must be unique", o.ID, v, t)
-				}
-				seen[key{ti, v}] = true
-			}
+			validateWrites(o, idx, seen)
 		}
 	}
-	observed := map[key]int64{}
+}
+
+func validateReadTypes(o Op, idx map[string]int) {
+	for t := range o.Reads {
+		if _, ok := idx[t]; !ok {
+			fail("op %d: read of %q, which is not in types", o.ID, t)
+		}
+	}
+	for _, t := range o.Skipped {
+		if _, ok := idx[t]; !ok {
+			fail("op %d: skipped %q, which is not in types", o.ID, t)
+		}
+	}
+}
+
+func validateWrites(o Op, idx map[string]int, seen map[registerKey]bool) {
+	for t, v := range o.Writes {
+		ti, ok := idx[t]
+		if !ok || v == 0 {
+			fail("op %d: unknown type %q or value 0", o.ID, t)
+		}
+		if seen[registerKey{ti, v}] {
+			fail("op %d: value %d of %q written twice; values must be unique", o.ID, v, t)
+		}
+		seen[registerKey{ti, v}] = true
+	}
+}
+
+func observedReads(idx map[string]int, ops []Op) map[registerKey]int64 {
+	observed := map[registerKey]int64{}
 	for _, o := range ops {
 		if o.Kind != "read" || o.Status != "ok" {
 			continue
@@ -198,70 +239,67 @@ func build(hdr Header, ops []Op) ([]porcupine.Operation, summary) {
 			if skipped[t] {
 				continue
 			}
-			if r, ok := observed[key{idx[t], v}]; !ok || o.Ret < r {
-				observed[key{idx[t], v}] = o.Ret
+			if r, ok := observed[registerKey{idx[t], v}]; !ok || o.Ret < r {
+				observed[registerKey{idx[t], v}] = o.Ret
 			}
 		}
 	}
-	var h []porcupine.Operation
-	for _, o := range ops {
-		switch o.Kind {
-		case "write":
-			in := input{write: true}
-			for t, v := range o.Writes {
-				in.mask |= 1 << idx[t]
-				in.vals[idx[t]] = v
-			}
-			ret := o.Ret
-			switch o.Status {
-			case "ok":
-			case "failed":
-				sum.DroppedFailed++
-				continue
-			case "unknown":
-				ret = math.MaxInt64
-				for t, v := range o.Writes {
-					if r, ok := observed[key{idx[t], v}]; ok && r < ret {
-						ret = r
-					}
-				}
-				if ret == math.MaxInt64 {
-					sum.DroppedUnobserved++
-					continue
-				}
-				sum.PendingWrites++
-			default:
-				fail("op %d: status %q", o.ID, o.Status)
-			}
-			sum.Writes++
-			h = append(h, porcupine.Operation{ClientId: o.Client, Input: in, Call: o.Call, Output: output{}, Return: ret})
-		case "read":
-			if o.Status != "ok" {
-				sum.DroppedFailed++
-				continue
-			}
-			var out output
-			for i := range out.vals {
-				out.vals[i] = 0
-			}
-			if len(o.Reads) != len(hdr.Types) {
-				fail("op %d: a read must return every register", o.ID)
-			}
-			for t, v := range o.Reads {
-				out.vals[idx[t]] = v
-			}
-			for _, t := range o.Skipped {
-				out.skip |= 1 << idx[t]
-			}
-			sum.Reads++
-			h = append(h, porcupine.Operation{ClientId: o.Client, Input: input{}, Call: o.Call, Output: out, Return: o.Ret})
-		default:
-			fail("op %d: kind %q", o.ID, o.Kind)
+	return observed
+}
+
+func writeOperation(o Op, idx map[string]int, observed map[registerKey]int64, sum *summary) (porcupine.Operation, bool) {
+	in := input{write: true}
+	for t, v := range o.Writes {
+		in.mask |= 1 << idx[t]
+		in.vals[idx[t]] = v
+	}
+	ret := o.Ret
+	switch o.Status {
+	case "ok":
+	case "failed":
+		sum.DroppedFailed++
+		return porcupine.Operation{}, false
+	case "unknown":
+		ret = firstObservation(o, idx, observed)
+		if ret == math.MaxInt64 {
+			sum.DroppedUnobserved++
+			return porcupine.Operation{}, false
+		}
+		sum.PendingWrites++
+	default:
+		fail("op %d: status %q", o.ID, o.Status)
+	}
+	sum.Writes++
+	return porcupine.Operation{ClientId: o.Client, Input: in, Call: o.Call, Output: output{}, Return: ret}, true
+}
+
+func firstObservation(o Op, idx map[string]int, observed map[registerKey]int64) int64 {
+	ret := int64(math.MaxInt64)
+	for t, v := range o.Writes {
+		if r, ok := observed[registerKey{idx[t], v}]; ok && r < ret {
+			ret = r
 		}
 	}
-	sort.Slice(h, func(i, j int) bool { return h[i].Call < h[j].Call })
-	sum.Checked = len(h)
-	return h, sum
+	return ret
+}
+
+func readOperation(o Op, hdr Header, idx map[string]int, sum *summary) (porcupine.Operation, bool) {
+	if o.Status != "ok" {
+		sum.DroppedFailed++
+		return porcupine.Operation{}, false
+	}
+	var out output
+	if len(o.Reads) != len(hdr.Types) {
+		fail("op %d: a read must return every register", o.ID)
+	}
+	for t, v := range o.Reads {
+		out.vals[idx[t]] = v
+	}
+	for _, t := range o.Skipped {
+		out.skip |= 1 << idx[t]
+	}
+	sum.Reads++
+	return porcupine.Operation{ClientId: o.Client, Input: input{}, Call: o.Call, Output: out, Return: o.Ret}, true
 }
 
 func contains(list []string, name string) bool {
@@ -283,61 +321,72 @@ func initialState(hdr Header) state {
 
 func configModel(n int, names []string, init state) porcupine.Model {
 	return porcupine.Model{
-		Init: func() interface{} { return init },
-		Step: func(s, in, out interface{}) (bool, interface{}) {
-			st, i, o := s.(state), in.(input), out.(output)
-			if i.write {
-				for t := 0; t < n; t++ {
-					if i.mask&(1<<t) != 0 {
-						st[t] = i.vals[t]
-					}
-				}
-				return true, st
-			}
-			for t := 0; t < n; t++ {
-				if o.skip&(1<<t) == 0 && st[t] != o.vals[t] {
-					return false, st
-				}
-			}
-			return true, st
-		},
-		Equal: func(a, b interface{}) bool { return a.(state) == b.(state) },
-		Hash: func(s interface{}) uint64 {
-			st := s.(state)
-			h := fnv.New64a()
-			var b [4]byte
-			for _, v := range st {
-				b[0], b[1], b[2], b[3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24)
-				h.Write(b[:])
-			}
-			return h.Sum64()
-		},
-		DescribeOperation: func(in, out interface{}) string {
-			i, o := in.(input), out.(output)
-			var parts []string
-			for t := 0; t < n; t++ {
-				if i.write {
-					if i.mask&(1<<t) != 0 {
-						parts = append(parts, fmt.Sprintf("%s=%d", names[t], i.vals[t]))
-					}
-				} else if o.skip&(1<<t) != 0 {
-					parts = append(parts, names[t]+"=skipped")
-				} else {
-					parts = append(parts, fmt.Sprintf("%s=%d", names[t], o.vals[t]))
-				}
-			}
-			if i.write {
-				return "write{" + strings.Join(parts, ",") + "}"
-			}
-			return "read→{" + strings.Join(parts, ",") + "}"
-		},
-		DescribeState: func(s interface{}) string {
-			st := s.(state)
-			var parts []string
-			for t := 0; t < n; t++ {
-				parts = append(parts, fmt.Sprintf("%s=%d", names[t], st[t]))
-			}
-			return "{" + strings.Join(parts, ",") + "}"
-		},
+		Init:              func() interface{} { return init },
+		Step:              func(s, in, out interface{}) (bool, interface{}) { return step(n, s.(state), in.(input), out.(output)) },
+		Equal:             func(a, b interface{}) bool { return a.(state) == b.(state) },
+		Hash:              func(s interface{}) uint64 { return hashState(s.(state)) },
+		DescribeOperation: func(in, out interface{}) string { return describeOperation(n, names, in.(input), out.(output)) },
+		DescribeState:     func(s interface{}) string { return describeState(n, names, s.(state)) },
 	}
+}
+
+func step(n int, st state, i input, o output) (bool, interface{}) {
+	if i.write {
+		for t := 0; t < n; t++ {
+			if i.mask&(1<<t) != 0 {
+				st[t] = i.vals[t]
+			}
+		}
+		return true, st
+	}
+	for t := 0; t < n; t++ {
+		if o.skip&(1<<t) == 0 && st[t] != o.vals[t] {
+			return false, st
+		}
+	}
+	return true, st
+}
+
+func hashState(st state) uint64 {
+	h := fnv.New64a()
+	var b [4]byte
+	for _, v := range st {
+		b[0], b[1], b[2], b[3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24)
+		h.Write(b[:])
+	}
+	return h.Sum64()
+}
+
+func describeOperation(n int, names []string, i input, o output) string {
+	var parts []string
+	for t := 0; t < n; t++ {
+		if part, ok := describeRegister(names[t], t, i, o); ok {
+			parts = append(parts, part)
+		}
+	}
+	if i.write {
+		return "write{" + strings.Join(parts, ",") + "}"
+	}
+	return "read→{" + strings.Join(parts, ",") + "}"
+}
+
+func describeRegister(name string, t int, i input, o output) (string, bool) {
+	switch {
+	case i.write && i.mask&(1<<t) != 0:
+		return fmt.Sprintf("%s=%d", name, i.vals[t]), true
+	case i.write:
+		return "", false
+	case o.skip&(1<<t) != 0:
+		return name + "=skipped", true
+	default:
+		return fmt.Sprintf("%s=%d", name, o.vals[t]), true
+	}
+}
+
+func describeState(n int, names []string, st state) string {
+	var parts []string
+	for t := 0; t < n; t++ {
+		parts = append(parts, fmt.Sprintf("%s=%d", names[t], st[t]))
+	}
+	return "{" + strings.Join(parts, ",") + "}"
 }

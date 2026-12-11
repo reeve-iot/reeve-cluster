@@ -48,6 +48,13 @@ jobs:
       - run: dotnet test tests/Reeve.Cluster.Analyzers.Tests -c Release --no-build --collect "XPlat Code Coverage;Format=opencover"
       - if: ${{ success() && env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
         run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+      - if: ${{ success() && env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !startsWith(github.ref, 'refs/tags/') }}
+        name: Refuse methods above the cognitive complexity limit
+        env:
+          SONAR_PROJECT: reeve-iot_reeve-cluster
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: .github/sonarqube/refuse-cognitive-complexity.sh
 
   linearizability-checker:
     runs-on: ubuntu-latest
