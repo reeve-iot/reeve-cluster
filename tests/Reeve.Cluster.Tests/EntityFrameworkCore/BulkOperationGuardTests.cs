@@ -109,6 +109,15 @@ public sealed class BulkOperationGuardTests
     }
 
     [Fact]
+    public async Task A_selector_the_guard_cannot_resolve_on_a_mapped_root_is_refused()
+    {
+        await using var db = NewContext();
+        var column = nameof(Mapped.Value);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.Mapped.ExecuteUpdateAsync(x =>
+            x.SetProperty(p => EF.Property<string>(p, column), "v")));
+    }
+
+    [Fact]
     public async Task Top_level_tag_on_an_ordinary_query_is_not_treated_as_a_bulk_operation()
     {
         await using var db = NewContext();
