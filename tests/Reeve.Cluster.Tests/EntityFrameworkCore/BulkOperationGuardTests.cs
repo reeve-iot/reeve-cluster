@@ -118,6 +118,22 @@ public sealed class BulkOperationGuardTests
     }
 
     [Fact]
+    public async Task A_selector_that_names_no_property_on_a_mapped_root_is_refused()
+    {
+        await using var db = NewContext();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.Mapped.ExecuteUpdateAsync(x =>
+            x.SetProperty(p => p.Value ?? "", "v")));
+    }
+
+    [Fact]
+    public async Task A_selector_that_names_no_property_on_an_unmapped_root_passes()
+    {
+        await using var db = NewContext();
+        await Assert.ThrowsAsync<SentinelException>(() => db.Unmapped.ExecuteUpdateAsync(x =>
+            x.SetProperty(p => p.Id + 0, 1)));
+    }
+
+    [Fact]
     public async Task Top_level_tag_on_an_ordinary_query_is_not_treated_as_a_bulk_operation()
     {
         await using var db = NewContext();
