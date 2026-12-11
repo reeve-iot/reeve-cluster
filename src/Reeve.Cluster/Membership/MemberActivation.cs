@@ -140,16 +140,8 @@ internal sealed partial class MemberActivation : IMemberActivation, IDisposable
         }
 
         var threshold = load.LastPassEntries;
-        Backlog backlog;
-        try
+        if (await TryReadBacklogAsync(last.Head, threshold, epoch, cancellationToken).ConfigureAwait(false) is not { } backlog)
         {
-            using var timer = new CancellationTokenSource(statementBound, time);
-            using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
-            backlog = await store.ReadBacklogAsync(last.Head, threshold, bound.Token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "The caught-up check of epoch {Epoch} got no answer; retrying.", epoch);
             await WaitAsync(phaseChanged, notice, pollInterval, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -188,35 +180,10 @@ internal sealed partial class MemberActivation : IMemberActivation, IDisposable
             }
         }
 
-        if (ActivationRules.TriggerFor(answer.Outcome) is { } trigger)
+        if (ActivationRules.TriggerFor(answer.Outcome) is { } trigger
+            && ApplyTrigger(trigger, epoch, answer, last.Head.Seq, backlog.EntriesAfter, threshold))
         {
-            var payload = new Dictionary<string, object?>
-            {
-                ["head"] = answer.Head,
-                ["cursor"] = last.Head.Seq,
-                ["entriesAfter"] = backlog.EntriesAfter,
-                ["threshold"] = threshold,
-                ["protocolFloor"] = answer.ProtocolFloor,
-                ["versionFloor"] = answer.VersionFloor,
-                ["protocol"] = identity.Protocol,
-            };
-            var cell = gate.Apply(trigger, epoch, payload);
-            if (trigger == MemberTrigger.ActivationCommitted && !cell.IsIgnored)
-            {
-                lock (sync)
-                {
-                    record = new ActivationRecord(epoch, answer.Head, null);
-                }
-
-                ClearReason();
-                LogEpochActivated(logger, replicaId, epoch, answer.Head);
-                return;
-            }
-
-            if (trigger == MemberTrigger.ActivationRefusedByFloor && !cell.IsIgnored)
-            {
-                RaiseReason(answer);
-            }
+            return;
         }
 
         if (answer.Outcome is ActivationOutcome.Committed or ActivationOutcome.LeftCatchingUp)
@@ -225,6 +192,54 @@ internal sealed partial class MemberActivation : IMemberActivation, IDisposable
         }
 
         await WaitAsync(phaseChanged, notice: null, retryInterval, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Backlog?> TryReadBacklogAsync(Cursor head, long threshold, long epoch, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timer = new CancellationTokenSource(statementBound, time);
+            using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+            return await store.ReadBacklogAsync(head, threshold, bound.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "The caught-up check of epoch {Epoch} got no answer; retrying.", epoch);
+            return null;
+        }
+    }
+
+    private bool ApplyTrigger(MemberTrigger trigger, long epoch, ActivationAnswer answer, long cursor, long entriesAfter, long threshold)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["head"] = answer.Head,
+            ["cursor"] = cursor,
+            ["entriesAfter"] = entriesAfter,
+            ["threshold"] = threshold,
+            ["protocolFloor"] = answer.ProtocolFloor,
+            ["versionFloor"] = answer.VersionFloor,
+            ["protocol"] = identity.Protocol,
+        };
+        var cell = gate.Apply(trigger, epoch, payload);
+        if (trigger == MemberTrigger.ActivationCommitted && !cell.IsIgnored)
+        {
+            lock (sync)
+            {
+                record = new ActivationRecord(epoch, answer.Head, null);
+            }
+
+            ClearReason();
+            LogEpochActivated(logger, replicaId, epoch, answer.Head);
+            return true;
+        }
+
+        if (trigger == MemberTrigger.ActivationRefusedByFloor && !cell.IsIgnored)
+        {
+            RaiseReason(answer);
+        }
+
+        return false;
     }
 
     private async Task<bool> HeldByUpgradePathAsync(IUpgradePathGuard upgradePath, long epoch, CancellationToken cancellationToken)

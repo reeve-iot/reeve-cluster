@@ -343,7 +343,7 @@ internal sealed partial class CommandPickup : IHostedService, IDisposable
             await Task.WhenAny(handling, lost.Task).ConfigureAwait(false);
         }
 
-        var end = handling.IsCompletedSuccessfully ? HandlerEnd.Returned : handling.IsFaulted ? HandlerEnd.Threw : handling.IsCanceled ? HandlerEnd.Cancelled : HandlerEnd.Abandoned;
+        var end = EndOf(handling);
         var stopRequested = tenure.Stopped.IsCancellationRequested || host.IsCancellationRequested || applicationStoppingToken.IsCancellationRequested;
         switch (HandlerDecisions.After(end, stopRequested))
         {
@@ -358,36 +358,44 @@ internal sealed partial class CommandPickup : IHostedService, IDisposable
                 state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Faulted);
                 break;
             default:
-                state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Failed);
-                if (end != HandlerEnd.Abandoned)
-                {
-                    LogHandlerEndedAfterStop(logger, handling.Exception, tenure.Kind, tenure.Key, row.Id);
-                }
-
-                _ = handling.ContinueWith(
-                    static (t, state) =>
-                    {
-                        var (pickup, kind, key, id) = ((CommandPickup, string, string, long))state!;
-                        if (t.IsFaulted)
-                        {
-                            pickup.logger.LogWarning(t.Exception, "{Kind}/{Key}: the handler of command {Id}, abandoned by the stop, ended with an exception; the command stays taken.", kind, key, id);
-                        }
-                        else if (t.IsCanceled)
-                        {
-                            LogAbandonedHandlerCancelled(pickup.logger, kind, key, id);
-                        }
-
-                        pickup.Nudge();
-                    },
-                    (this, tenure.Kind, tenure.Key, row.Id),
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
+                AbandonAfterStop(tenure, state, row, handling, end);
                 return false;
         }
 
         await points.ReachAsync(CommandsFaultPoints.BeforeComplete, cancellationToken).ConfigureAwait(false);
         return await CompleteAsync(tenure, state, row.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HandlerEnd EndOf(Task<ReadOnlyMemory<byte>> handling) =>
+        handling.IsCompletedSuccessfully ? HandlerEnd.Returned : handling.IsFaulted ? HandlerEnd.Threw : handling.IsCanceled ? HandlerEnd.Cancelled : HandlerEnd.Abandoned;
+
+    private void AbandonAfterStop(CommandTenure tenure, KeyState state, ActiveCommandRow row, Task<ReadOnlyMemory<byte>> handling, HandlerEnd end)
+    {
+        state.Flight = new KeyFlight(tenure.Token, row.Id, FlightPhase.Failed);
+        if (end != HandlerEnd.Abandoned)
+        {
+            LogHandlerEndedAfterStop(logger, handling.Exception, tenure.Kind, tenure.Key, row.Id);
+        }
+
+        _ = handling.ContinueWith(
+            static (t, state) =>
+            {
+                var (pickup, kind, key, id) = ((CommandPickup, string, string, long))state!;
+                if (t.IsFaulted)
+                {
+                    pickup.logger.LogWarning(t.Exception, "{Kind}/{Key}: the handler of command {Id}, abandoned by the stop, ended with an exception; the command stays taken.", kind, key, id);
+                }
+                else if (t.IsCanceled)
+                {
+                    LogAbandonedHandlerCancelled(pickup.logger, kind, key, id);
+                }
+
+                pickup.Nudge();
+            },
+            (this, tenure.Kind, tenure.Key, row.Id),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private async Task<bool> CompleteAsync(CommandTenure tenure, KeyState state, long id, CancellationToken cancellationToken)

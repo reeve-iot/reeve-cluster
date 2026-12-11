@@ -66,7 +66,7 @@ internal sealed partial class ClusterCommands(
         throw new InvalidOperationException($"The durable command {kind}/{key}/{idempotencyKey} kept changing under the send; send it again.");
     }
 
-    public async Task<DurableCommandResult> WaitAsync(string kind, string key, string idempotencyKey, TimeSpan timeout, CancellationToken cancellationToken = default)
+    private static void ValidateWait(string kind, string key, string idempotencyKey, TimeSpan timeout)
     {
         ClusterCapabilities.Validate(kind);
         ArgumentNullException.ThrowIfNull(key);
@@ -77,7 +77,31 @@ internal sealed partial class ClusterCommands(
         {
             throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "The wait must be finite and positive.");
         }
+    }
 
+    private async Task<(CommandStatus? Value, bool Cancelled)> ReadWaitStatusAsync(string kind, string key, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await StatementBound.RunAsync(
+                statement => rows.ReadStatusAsync(kind, key, idempotencyKey, statement), options, time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is DbException or IOException or SocketException or TimeoutException && !CommandText.IsPermanent(exception))
+        {
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                var safeKind = LogText.Safe(kind);
+                var safeKey = LogText.Safe(key);
+                LogWaitCouldNotRead(logger, exception, safeKind, safeKey);
+            }
+
+            return (default, true);
+        }
+    }
+
+    public async Task<DurableCommandResult> WaitAsync(string kind, string key, string idempotencyKey, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ValidateWait(kind, key, idempotencyKey, timeout);
         var woken = NewSignal();
         var target = CommandNudges.Completed(kind, key);
         using var subscription = wakeups.Subscribe(WakeupKind.CommandNudge, w =>
@@ -98,23 +122,7 @@ internal sealed partial class ClusterCommands(
             {
                 var signal = NewSignal();
                 Volatile.Write(ref woken, signal);
-                (CommandStatus? Value, bool Cancelled) read;
-                try
-                {
-                    read = await StatementBound.RunAsync(
-                        statement => rows.ReadStatusAsync(kind, key, idempotencyKey, statement), options, time, bound.Token).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is DbException or IOException or SocketException or TimeoutException && !CommandText.IsPermanent(exception))
-                {
-                    if (logger.IsEnabled(LogLevel.Debug))
-                    {
-                        var safeKind = LogText.Safe(kind);
-                        var safeKey = LogText.Safe(key);
-                        LogWaitCouldNotRead(logger, exception, safeKind, safeKey);
-                    }
-                    read = (default, true);
-                }
-
+                var read = await ReadWaitStatusAsync(kind, key, idempotencyKey, bound.Token).ConfigureAwait(false);
                 if (!read.Cancelled)
                 {
                     if (WaitDecisions.Finished(read.Value) is { } finished)

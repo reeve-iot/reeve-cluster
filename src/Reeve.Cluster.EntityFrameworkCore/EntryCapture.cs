@@ -4,67 +4,142 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Reeve.Cluster.EntityFrameworkCore;
 
-internal static class EntryCapture
+internal sealed class EntryCapture(IReadOnlyList<EntityEntry> tracked, IClusterMapping mapping)
 {
+    private readonly HashSet<string> cascadeEntries = new(StringComparer.Ordinal);
+    private readonly HashSet<IEntityType> visited = [];
+    private readonly List<ChangeEntry> collected = [];
+    private IReadOnlyDictionary<IKey, PrincipalIndex>? principalIndexes;
+
     public static List<ChangeEntry> Entries(DbContext context, IClusterMapping mapping)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(mapping);
 
-        var tracked = context.ChangeTracker.Entries().ToList();
-        IReadOnlyDictionary<IKey, PrincipalIndex>? principalIndexes = null;
-        IReadOnlyDictionary<IKey, PrincipalIndex> PrincipalIndexes()
-            => principalIndexes ??= BuildPrincipalIndexes(tracked);
-        var entries = new List<ChangeEntry>();
-        var cascadeEntries = new HashSet<string>(StringComparer.Ordinal);
-        var visited = new HashSet<IEntityType>();
+        return new EntryCapture(context.ChangeTracker.Entries().ToList(), mapping).Collect();
+    }
+
+    private List<ChangeEntry> Collect()
+    {
         foreach (var entry in tracked)
         {
-            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            {
+                Capture(entry);
+            }
+        }
+
+        return collected;
+    }
+
+    private void Capture(EntityEntry entry)
+    {
+        if (mapping.Find(entry.Metadata.ClrType) is { } map)
+        {
+            AddMappedEntry(entry, map, collected);
+        }
+
+        if (entry.Metadata.IsOwned() && mapping.Find(entry.Metadata.ClrType) is null)
+        {
+            CaptureOwned(entry);
+        }
+
+        CaptureReferencedPrincipals(entry);
+        if (entry.State == EntityState.Deleted)
+        {
+            Cascade(entry.Metadata);
+        }
+    }
+
+    private void CaptureOwned(EntityEntry entry)
+    {
+        var rootType = OwnershipRoot(entry.Metadata);
+        var rootEntry = ResolveOwnershipRoot(entry, PrincipalIndexes(), rootType);
+        if (rootEntry is not null && mapping.Find(rootEntry.Metadata.ClrType) is { } rootMap)
+        {
+            collected.Add(new ChangeEntry(rootMap.AggregateType, rootMap.Key?.Invoke(rootEntry.Entity)));
+            return;
+        }
+
+        foreach (var fallbackMap in MappedAggregates(rootType, mapping))
+        {
+            collected.Add(new ChangeEntry(fallbackMap.AggregateType, null));
+        }
+    }
+
+    private void CaptureReferencedPrincipals(EntityEntry entry)
+    {
+        foreach (var foreignKey in entry.Metadata.GetForeignKeys())
+        {
+            if (!foreignKey.GetReferencingSkipNavigations().Any())
             {
                 continue;
             }
 
-            if (mapping.Find(entry.Metadata.ClrType) is { } map)
-            {
-                AddMappedEntry(entry, map, entries);
-            }
+            AddPrincipalEntries(entry, foreignKey, PrincipalIndexes(), foreignKey.Properties.Any(p => entry.Property(p.Name).IsModified), mapping, collected);
+        }
+    }
 
-            if (entry.Metadata.IsOwned() && mapping.Find(entry.Metadata.ClrType) is null)
-            {
-                var rootType = OwnershipRoot(entry.Metadata);
-                var rootEntry = ResolveOwnershipRoot(entry, PrincipalIndexes(), rootType);
-                if (rootEntry is not null && mapping.Find(rootEntry.Metadata.ClrType) is { } rootMap)
-                {
-                    entries.Add(new ChangeEntry(rootMap.AggregateType, rootMap.Key?.Invoke(rootEntry.Entity)));
-                }
-                else
-                {
-                    foreach (var fallbackMap in MappedAggregates(rootType, mapping))
-                    {
-                        entries.Add(new ChangeEntry(fallbackMap.AggregateType, null));
-                    }
-                }
-            }
-
-            foreach (var foreignKey in entry.Metadata.GetForeignKeys())
-            {
-                if (!foreignKey.GetReferencingSkipNavigations().Any())
-                {
-                    continue;
-                }
-
-                AddPrincipalEntries(entry, foreignKey, PrincipalIndexes(), foreignKey.Properties.Any(p => entry.Property(p.Name).IsModified), mapping, entries);
-            }
-
-            if (entry.State == EntityState.Deleted)
-            {
-                Cascade(entry.Metadata, mapping, entries, cascadeEntries, visited);
-            }
+    private void Cascade(IEntityType principalType)
+    {
+        if (!visited.Add(principalType))
+        {
+            return;
         }
 
-        return entries;
+        foreach (var foreignKey in principalType.GetReferencingForeignKeys())
+        {
+            if (foreignKey.IsOwnership)
+            {
+                continue;
+            }
+
+            if (foreignKey.DeleteBehavior == DeleteBehavior.Cascade)
+            {
+                CascadeDelete(foreignKey);
+            }
+            else if (foreignKey.DeleteBehavior == DeleteBehavior.SetNull)
+            {
+                CascadeSetNull(foreignKey);
+            }
+        }
     }
+
+    private void CascadeDelete(IForeignKey foreignKey)
+    {
+        foreach (var dependentType in foreignKey.DeclaringEntityType.GetDerivedTypesInclusive())
+        {
+            foreach (var dependentMap in MappedAggregates(dependentType, mapping))
+            {
+                AddCascaded(dependentMap);
+            }
+
+            Cascade(dependentType);
+        }
+    }
+
+    private void CascadeSetNull(IForeignKey foreignKey)
+    {
+        foreach (var dependentMap in MappedAggregates(foreignKey.DeclaringEntityType, mapping))
+        {
+            var ownedChange = foreignKey.DeclaringEntityType.IsOwned();
+            if (ownedChange || dependentMap.CountedProperties is null || foreignKey.Properties.Any(p => dependentMap.CountedProperties.Contains(p.Name)))
+            {
+                AddCascaded(dependentMap);
+            }
+        }
+    }
+
+    private void AddCascaded(EntityMapping dependentMap)
+    {
+        if (cascadeEntries.Add(dependentMap.AggregateType))
+        {
+            collected.Add(new ChangeEntry(dependentMap.AggregateType, null));
+        }
+    }
+
+    private IReadOnlyDictionary<IKey, PrincipalIndex> PrincipalIndexes()
+        => principalIndexes ??= BuildPrincipalIndexes(tracked);
 
     private static void AddMappedEntry(EntityEntry entry, EntityMapping map, List<ChangeEntry> entries)
     {
@@ -277,55 +352,6 @@ internal static class EntryCapture
         }
     }
 
-    private static void Cascade(
-        IEntityType principalType,
-        IClusterMapping mapping,
-        List<ChangeEntry> entries,
-        HashSet<string> cascadeEntries,
-        HashSet<IEntityType> visited)
-    {
-        if (!visited.Add(principalType))
-        {
-            return;
-        }
-
-        foreach (var foreignKey in principalType.GetReferencingForeignKeys())
-        {
-            if (foreignKey.IsOwnership)
-            {
-                continue;
-            }
-
-            if (foreignKey.DeleteBehavior == DeleteBehavior.Cascade)
-            {
-                foreach (var dependentType in foreignKey.DeclaringEntityType.GetDerivedTypesInclusive())
-                {
-                    foreach (var dependentMap in MappedAggregates(dependentType, mapping))
-                    {
-                        if (cascadeEntries.Add(dependentMap.AggregateType))
-                        {
-                            entries.Add(new ChangeEntry(dependentMap.AggregateType, null));
-                        }
-                    }
-
-                    Cascade(dependentType, mapping, entries, cascadeEntries, visited);
-                }
-            }
-            else if (foreignKey.DeleteBehavior == DeleteBehavior.SetNull)
-            {
-                foreach (var dependentMap in MappedAggregates(foreignKey.DeclaringEntityType, mapping))
-                {
-                    var ownedChange = foreignKey.DeclaringEntityType.IsOwned();
-                    if ((ownedChange || dependentMap.CountedProperties is null || foreignKey.Properties.Any(p => dependentMap.CountedProperties.Contains(p.Name)))
-                        && cascadeEntries.Add(dependentMap.AggregateType))
-                    {
-                        entries.Add(new ChangeEntry(dependentMap.AggregateType, null));
-                    }
-                }
-            }
-        }
-    }
-
     internal static bool IsCounted(EntityMapping map, string name)
         => map.CountedProperties is not { } counted || counted.Contains(name);
 
@@ -336,6 +362,13 @@ internal static class EntryCapture
             return true;
         }
 
+        RefuseUnknownCountedColumns(entry, map, counted);
+        return entry.Properties.Any(p => p.IsModified && IsCounted(map, p.Metadata.Name))
+               || counted.Any(name => ComplexColumnChanged(entry, name));
+    }
+
+    private static void RefuseUnknownCountedColumns(EntityEntry entry, EntityMapping map, IEnumerable<string> counted)
+    {
         foreach (var name in counted)
         {
             if (entry.Metadata.FindProperty(name) is null && entry.Metadata.FindComplexProperty(name) is null)
@@ -343,11 +376,11 @@ internal static class EntryCapture
                 throw new InvalidOperationException($"{map.EntityType.Name} counts the column '{name}', which is not a property or complex property of the entity in the model.");
             }
         }
-
-        return entry.Properties.Any(p => p.IsModified && IsCounted(map, p.Metadata.Name))
-               || counted.Any(name => entry.Metadata.FindComplexProperty(name) is { } complex
-                   && (complex.IsCollection ? ComplexChanged(entry.ComplexCollection(name)) : ComplexChanged(entry.ComplexProperty(name))));
     }
+
+    private static bool ComplexColumnChanged(EntityEntry entry, string name)
+        => entry.Metadata.FindComplexProperty(name) is { } complex
+           && (complex.IsCollection ? ComplexChanged(entry.ComplexCollection(name)) : ComplexChanged(entry.ComplexProperty(name)));
 
     private static bool ComplexChanged(ComplexPropertyEntry complex)
         => complex.Properties.Any(p => p.IsModified)

@@ -192,6 +192,20 @@ public sealed class DrainCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task S2_a_fence_at_the_point_before_step_4_skips_the_wait_for_requests_and_the_write()
+    {
+        ToServing();
+        var points = new FenceAt(gate, MembershipFaultPoints.DrainBeforeStep4.Name);
+        var drain = Coordinator(points, Participant(DrainStep.AwaitRequests, "requests"));
+
+        await drain.StopAsync().WaitAsync(Wait);
+
+        Assert.DoesNotContain("requests", Order());
+        Assert.Empty(store.DrainingWrites);
+        Assert.Equal(ReplicaPhase.Fencing, gate.Phase);
+    }
+
+    [Fact]
     public async Task S2_a_fence_after_step_1_skips_steps_2_and_4()
     {
         ToServing();

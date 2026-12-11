@@ -113,6 +113,25 @@ public sealed class UnitRuntimeEdgeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tenure_lost_while_its_start_waits_to_be_retried_is_not_started_again()
+    {
+        var runtime = Runtime();
+        ToServing(Epoch);
+        rows.Read = (_, _) => Held(new HeldRow("thrower", "k", 10, false));
+        await runtime.PassAsync(CancellationToken.None);
+        await thrower.Attempts.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+        await time.TimerAsync(TimeSpan.FromSeconds(1));
+
+        rows.Read = (_, _) => Held(new HeldRow("thrower", "k", 10, true));
+        await runtime.PassAsync(CancellationToken.None);
+        await thrower.Lost.Task.WaitAsync(Wait);
+        await rows.Releases.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+
+        time.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(1, thrower.Starts);
+    }
+
+    [Fact]
     public async Task A_returning_OnAcquiredAsync_is_not_restarted()
     {
         var runtime = Runtime();

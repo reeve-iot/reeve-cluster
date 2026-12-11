@@ -5,6 +5,14 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
+## Unreleased
+
+### Changed
+
+- No method of the library is above the cognitive complexity limit of 15 (Sonar rule S3776) any more. The capture, the applier, the read
+  index, the owned-unit runtime, the claims, the commands, the Redis relay and the options validator are split into
+  smaller methods. Behaviour and the public API are unchanged.
+
 ## 1.2.3 - 2026-12-10
 
 ### Changed

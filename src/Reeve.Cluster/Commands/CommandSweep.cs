@@ -36,8 +36,25 @@ internal sealed partial class CommandSweep(
 
     internal async Task<CommandSweepRun> PassAsync(CancellationToken cancellationToken)
     {
-        var expired = 0;
         var nudges = new HashSet<(string Kind, string Key)>();
+        var expired = await ExpireAsync(nudges, cancellationToken).ConfigureAwait(false);
+        foreach (var (kind, key) in nudges)
+        {
+            await NudgeWaitersAsync(kind, key, cancellationToken).ConfigureAwait(false);
+        }
+
+        var deleted = await DeleteRetainedAsync(cancellationToken).ConfigureAwait(false);
+        if (expired > 0 || deleted > 0)
+        {
+            LogPass(logger, expired, deleted);
+        }
+
+        return new CommandSweepRun(expired, deleted);
+    }
+
+    private async Task<int> ExpireAsync(HashSet<(string Kind, string Key)> nudges, CancellationToken cancellationToken)
+    {
+        var expired = 0;
         try
         {
             var listed = await StatementBound.RunAsync(bound => rows.ListExpirableAsync(passLimit, bound), options, time, cancellationToken).ConfigureAwait(false);
@@ -46,18 +63,10 @@ internal sealed partial class CommandSweep(
                 foreach (var candidate in candidates)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    try
+                    if (await TryExpireAsync(candidate, cancellationToken).ConfigureAwait(false))
                     {
-                        var done = await StatementBound.RunAsync(bound => rows.ExpireAsync(candidate.Id, bound), options, time, cancellationToken).ConfigureAwait(false);
-                        if (!done.Cancelled && done.Value)
-                        {
-                            expired++;
-                            nudges.Add((candidate.Kind, candidate.Key));
-                        }
-                    }
-                    catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
-                    {
-                        LogExpireFailed(logger, exception, candidate.Id);
+                        expired++;
+                        nudges.Add((candidate.Kind, candidate.Key));
                     }
                 }
             }
@@ -67,11 +76,25 @@ internal sealed partial class CommandSweep(
             LogListFailed(logger, exception);
         }
 
-        foreach (var (kind, key) in nudges)
-        {
-            await NudgeWaitersAsync(kind, key, cancellationToken).ConfigureAwait(false);
-        }
+        return expired;
+    }
 
+    private async Task<bool> TryExpireAsync(ExpirableCommand candidate, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var done = await StatementBound.RunAsync(bound => rows.ExpireAsync(candidate.Id, bound), options, time, cancellationToken).ConfigureAwait(false);
+            return !done.Cancelled && done.Value;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+        {
+            LogExpireFailed(logger, exception, candidate.Id);
+            return false;
+        }
+    }
+
+    private async Task<int> DeleteRetainedAsync(CancellationToken cancellationToken)
+    {
         var deleted = 0;
         try
         {
@@ -86,12 +109,7 @@ internal sealed partial class CommandSweep(
             LogRetentionFailed(logger, exception);
         }
 
-        if (expired > 0 || deleted > 0)
-        {
-            LogPass(logger, expired, deleted);
-        }
-
-        return new CommandSweepRun(expired, deleted);
+        return deleted;
     }
 
     private async ValueTask NudgeWaitersAsync(string kind, string key, CancellationToken cancellationToken)

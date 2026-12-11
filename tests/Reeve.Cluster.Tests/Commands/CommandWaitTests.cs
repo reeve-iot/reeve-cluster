@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -6,6 +7,7 @@ using Npgsql;
 using Reeve.Cluster;
 using Reeve.Cluster.Commands;
 using Reeve.Cluster.Wakeup;
+using Unit.Status;
 using Unit.Testing;
 
 namespace Unit.Commands;
@@ -18,6 +20,7 @@ public sealed class CommandWaitTests
     private readonly FakeCommandRows rows = new();
     private readonly InProcessWakeupChannel wakeups = new(NullLogger<InProcessWakeupChannel>.Instance);
     private readonly FakeTimeProvider time = new();
+    private readonly CapturingLogger<ClusterCommands> log = new();
     private readonly ClusterCommands commands;
 
     public CommandWaitTests()
@@ -25,7 +28,7 @@ public sealed class CommandWaitTests
         commands = new ClusterCommands(
             rows, [new CommandHandlerRegistration(Kind, typeof(ScriptedCommandHandler), InDoubtPolicy.ReRun)], wakeups,
             Options.Create(new ClusterOptions { ReplicaId = "a", FencedTransactionTimeout = TimeSpan.FromSeconds(1), PlacementInterval = TimeSpan.FromSeconds(2) }),
-            time, NullLogger<ClusterCommands>.Instance);
+            time, log);
     }
 
     private Task<DurableCommandResult> Wait(string idempotency, TimeSpan? timeout = null, CancellationToken cancellationToken = default) =>
@@ -177,6 +180,22 @@ public sealed class CommandWaitTests
 
         Assert.Equal(DurableCommandOutcome.Completed, result.Outcome);
         Assert.True(rows.StatusReads >= 3);
+    }
+
+    [Fact]
+    public async Task A_read_that_fails_on_the_connection_is_logged_at_debug_with_the_kind_and_key()
+    {
+        var command = rows.Add(token: 5, state: CommandState.Taken, idempotency: "a");
+        var failures = 1;
+        rows.StatusFailure = () => failures-- > 0 ? new NpgsqlException("connection refused", new IOException("refused")) : null;
+        var wait = Wait("a");
+        await UntilWaitingAsync(1);
+
+        command.State = CommandState.Done;
+        command.Result = [9];
+        await RunClockAsync(wait, TimeSpan.FromSeconds(2));
+
+        Assert.Contains(log.Entries, entry => entry.Level == LogLevel.Debug && entry.Message.Contains(Kind) && entry.Message.Contains(Key));
     }
 
     [Fact]

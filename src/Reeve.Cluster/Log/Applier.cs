@@ -388,76 +388,23 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
             return PassOutcome.NothingNew;
         }
 
-        if (!first && !snapshot.CursorValid)
+        await NoteReloadAsync(local, snapshot, first, full, cancellationToken).ConfigureAwait(false);
+        var read = await ReadChangesAsync(transaction, local, snapshot, first, full, reload, withoutHints, cancellationToken).ConfigureAwait(false);
+        if (OpenPass(epoch, snapshot, full, reload, read) is not { } opened)
         {
-            ClusterDiagnostics.InvalidCursorReloads.Add(1);
-            LogCursorNamesNoEntry(logger, local.Seq, snapshot.Head.Seq);
+            return PassOutcome.Abandoned;
         }
 
-        if (full && !first)
-        {
-            await points.ReachAsync(LogFaultPoints.BeforeFullReload, cancellationToken).ConfigureAwait(false);
-        }
-
-        IReadOnlyList<string> dirty;
-        IReadOnlyList<string> qualifying = [];
-        IReadOnlyDictionary<string, IReadOnlySet<string>?> hints = FrozenDictionary<string, IReadOnlySet<string>?>.Empty;
-        long entries;
-        if (full)
-        {
-            var keep = reload && !first && snapshot.CursorValid;
-            (entries, var skipped) = await ReadFullAsync(transaction, local, keep, cancellationToken).ConfigureAwait(false);
-            qualifying = [.. store.AggregateTypes.Where(skipped.Contains)];
-            dirty = qualifying.Count == 0 ? store.AggregateTypes : [.. store.AggregateTypes.Where(t => !skipped.Contains(t))];
-        }
-        else
-        {
-            (dirty, hints, entries) = await ReadDirtyAsync(transaction, local, withoutHints, cancellationToken).ConfigureAwait(false);
-        }
-
-        ApplierPass pass;
-        IReadOnlyList<string> kept;
-        IReadOnlyList<string> reloaded;
-        long passStarted;
-        lock (sync)
-        {
-            if (Ended(epoch))
-            {
-                return PassOutcome.Abandoned;
-            }
-
-            pass = store.BeginPass(snapshot.Head.Seq, snapshot.Head.Token, dirty, full);
-            openPass = pass;
-            var reconciling = pass.DirtyTypes.ToHashSet(StringComparer.Ordinal);
-            kept = full ? [.. store.AggregateTypes.Where(t => !reconciling.Contains(t))] : [];
-            reloaded = [.. qualifying.Where(reconciling.Contains)];
-
-            passStarted = time.GetTimestamp();
-
-            events.Emit(new ModelEvent(LogActions.PassBegin, new Dictionary<string, object?>
-            {
-                ["pass"] = pass.Number,
-                ["epoch"] = epoch,
-                ["head"] = snapshot.Head.Seq,
-                ["headToken"] = snapshot.Head.Token,
-                ["dirty"] = pass.DirtyTypes,
-                ["kept"] = kept,
-                ["entries"] = entries,
-                ["full"] = full,
-                ["reload"] = full && reload,
-            }));
-        }
-
+        var pass = opened.Pass;
         begun(pass);
-
-        if (kept.Count > 0)
+        if (opened.Kept.Count > 0)
         {
-            LogReloadKeepsState(logger, kept, local.Seq);
+            LogReloadKeepsState(logger, opened.Kept, local.Seq);
         }
 
-        if (reloaded.Count > 0)
+        if (opened.Reloaded.Count > 0)
         {
-            LogReloadReconcilesDespiteOpenSkip(logger, reloaded, local.Seq);
+            LogReloadReconcilesDespiteOpenSkip(logger, opened.Reloaded, local.Seq);
         }
 
         if (first)
@@ -465,36 +412,12 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
             await points.ReachAsync(LogFaultPoints.InsideFirstLoad, cancellationToken).ConfigureAwait(false);
         }
 
+        var work = new PassWork(transaction, snapshot, pass, full, withoutHints, read.Hints, epoch, opened.Started);
         foreach (var type in pass.DirtyTypes)
         {
-            var reconciler = reconcilers[type];
-
-            var typeHints = full || withoutHints || pass.HasDirtyDependency(type) ? null : hints.GetValueOrDefault(type);
-            var previous = pass.Base?.Get(type);
-
-            var outcome = await pass.RunAttemptAsync(
-                type,
-                attempt => ReconcileAsync(reconciler, new ReconcileContext(
-                    type, snapshot.Head.Seq, pass.Number, attempt.Number, full, typeHints, previous, transaction,
-                    ct => passes.OpenSnapshotSessionAsync(snapshot.SnapshotId, ct), pass.DependencyStates(type)), attempt.Token),
-                reconcileTimeout).ConfigureAwait(false);
-
-            switch (outcome.Kind)
+            if (await ReconcileTypeAsync(type, work).ConfigureAwait(false) is { } stop)
             {
-                case AttemptOutcomeKind.Accepted:
-                    continue;
-                case AttemptOutcomeKind.Failed:
-                    logger.LogWarning(outcome.Error, "The reconciler of {AggregateType} failed in pass {Pass}; the pass is retried. " + SkipHint, type, pass.Number, store.Graph.ClosureOf(type), type);
-                    FullPassFailed(full, $"the reconciler of {type} failed ({outcome.Error?.GetType().Name}) after {store.Time.GetElapsedTime(outcome.Attempt.Started)}");
-                    Stalled(epoch, passStarted, type);
-                    return PassOutcome.Stalled;
-                case AttemptOutcomeKind.TimedOut:
-                    logger.LogWarning("The reconciler of {AggregateType} did not return within ReconcileTimeout in pass {Pass}; its attempt is discarded and the pass is retried. " + SkipHint, type, pass.Number, store.Graph.ClosureOf(type), type);
-                    FullPassFailed(full, $"the reconciler of {type} did not return within ReconcileTimeout; its attempt was discarded after {store.Time.GetElapsedTime(outcome.Attempt.Started)}");
-                    Stalled(epoch, passStarted, type);
-                    return PassOutcome.Stalled;
-                default:
-                    return PassOutcome.Abandoned;
+                return stop;
             }
         }
 
@@ -505,13 +428,118 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
 
         lock (sync)
         {
-            lastPublished = new PublishedPass(snapshot.Head, entries, full);
-            lastPassEntries = entries;
+            lastPublished = new PublishedPass(snapshot.Head, read.Entries, full);
+            lastPassEntries = read.Entries;
             unwrittenCursor = (epoch, snapshot.Head);
         }
 
         Recovered();
 
+        await WriteCursorAfterPassAsync(transaction, connection, epoch, snapshot, pass, cancellationToken).ConfigureAwait(false);
+        await channel.PublishAsync(new Wakeup.Wakeup(WakeupKind.Applied, snapshot.Head.Seq), CancellationToken.None).ConfigureAwait(false);
+        return PassOutcome.Published;
+    }
+
+    private async Task NoteReloadAsync(Cursor local, Snapshot snapshot, bool first, bool full, CancellationToken cancellationToken)
+    {
+        if (!first && !snapshot.CursorValid)
+        {
+            ClusterDiagnostics.InvalidCursorReloads.Add(1);
+            LogCursorNamesNoEntry(logger, local.Seq, snapshot.Head.Seq);
+        }
+
+        if (full && !first)
+        {
+            await points.ReachAsync(LogFaultPoints.BeforeFullReload, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<PassRead> ReadChangesAsync(
+        NpgsqlTransaction transaction, Cursor local, Snapshot snapshot, bool first, bool full, bool reload, bool withoutHints, CancellationToken cancellationToken)
+    {
+        if (!full)
+        {
+            var (dirtyTypes, hints, changed) = await ReadDirtyAsync(transaction, local, withoutHints, cancellationToken).ConfigureAwait(false);
+            return new PassRead(dirtyTypes, [], hints, changed);
+        }
+
+        var keep = reload && !first && snapshot.CursorValid;
+        var (entries, skipped) = await ReadFullAsync(transaction, local, keep, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<string> qualifying = [.. store.AggregateTypes.Where(skipped.Contains)];
+        IReadOnlyList<string> dirty = qualifying.Count == 0 ? store.AggregateTypes : [.. store.AggregateTypes.Where(t => !skipped.Contains(t))];
+        return new PassRead(dirty, qualifying, FrozenDictionary<string, IReadOnlySet<string>?>.Empty, entries);
+    }
+
+    private OpenedPass? OpenPass(long epoch, Snapshot snapshot, bool full, bool reload, PassRead read)
+    {
+        lock (sync)
+        {
+            if (Ended(epoch))
+            {
+                return null;
+            }
+
+            var pass = store.BeginPass(snapshot.Head.Seq, snapshot.Head.Token, read.Dirty, full);
+            openPass = pass;
+            var reconciling = pass.DirtyTypes.ToHashSet(StringComparer.Ordinal);
+            IReadOnlyList<string> kept = full ? [.. store.AggregateTypes.Where(t => !reconciling.Contains(t))] : [];
+            IReadOnlyList<string> reloaded = [.. read.Qualifying.Where(reconciling.Contains)];
+
+            var started = time.GetTimestamp();
+
+            events.Emit(new ModelEvent(LogActions.PassBegin, new Dictionary<string, object?>
+            {
+                ["pass"] = pass.Number,
+                ["epoch"] = epoch,
+                ["head"] = snapshot.Head.Seq,
+                ["headToken"] = snapshot.Head.Token,
+                ["dirty"] = pass.DirtyTypes,
+                ["kept"] = kept,
+                ["entries"] = read.Entries,
+                ["full"] = full,
+                ["reload"] = full && reload,
+            }));
+            return new OpenedPass(pass, kept, reloaded, started);
+        }
+    }
+
+    private async Task<PassOutcome?> ReconcileTypeAsync(string type, PassWork work)
+    {
+        var (transaction, snapshot, pass, full, withoutHints, hints, epoch, passStarted) = work;
+        var reconciler = reconcilers[type];
+
+        var typeHints = full || withoutHints || pass.HasDirtyDependency(type) ? null : hints.GetValueOrDefault(type);
+        var previous = pass.Base?.Get(type);
+
+        var outcome = await pass.RunAttemptAsync(
+            type,
+            attempt => ReconcileAsync(reconciler, new ReconcileContext(
+                type, snapshot.Head.Seq, pass.Number, attempt.Number, full, typeHints, previous, transaction,
+                ct => passes.OpenSnapshotSessionAsync(snapshot.SnapshotId, ct), pass.DependencyStates(type)), attempt.Token),
+            reconcileTimeout).ConfigureAwait(false);
+
+        switch (outcome.Kind)
+        {
+            case AttemptOutcomeKind.Accepted:
+                return null;
+            case AttemptOutcomeKind.Failed:
+                logger.LogWarning(outcome.Error, "The reconciler of {AggregateType} failed in pass {Pass}; the pass is retried. " + SkipHint, type, pass.Number, store.Graph.ClosureOf(type), type);
+                FullPassFailed(full, $"the reconciler of {type} failed ({outcome.Error?.GetType().Name}) after {store.Time.GetElapsedTime(outcome.Attempt.Started)}");
+                Stalled(epoch, passStarted, type);
+                return PassOutcome.Stalled;
+            case AttemptOutcomeKind.TimedOut:
+                logger.LogWarning("The reconciler of {AggregateType} did not return within ReconcileTimeout in pass {Pass}; its attempt is discarded and the pass is retried. " + SkipHint, type, pass.Number, store.Graph.ClosureOf(type), type);
+                FullPassFailed(full, $"the reconciler of {type} did not return within ReconcileTimeout; its attempt was discarded after {store.Time.GetElapsedTime(outcome.Attempt.Started)}");
+                Stalled(epoch, passStarted, type);
+                return PassOutcome.Stalled;
+            default:
+                return PassOutcome.Abandoned;
+        }
+    }
+
+    private async Task WriteCursorAfterPassAsync(
+        NpgsqlTransaction transaction, NpgsqlConnection connection, long epoch, Snapshot snapshot, ApplierPass pass, CancellationToken cancellationToken)
+    {
         try
         {
             await EndAsync(transaction, cancellationToken).ConfigureAwait(false);
@@ -526,9 +554,6 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
                 logger.LogWarning(exception, "The cursor statement of pass {Pass} failed; the loop writes it at its next tick.", pass.Number);
             }
         }
-
-        await channel.PublishAsync(new Wakeup.Wakeup(WakeupKind.Applied, snapshot.Head.Seq), CancellationToken.None).ConfigureAwait(false);
-        return PassOutcome.Published;
     }
 
     internal async Task WriteUnwrittenCursorAsync(long epoch, CancellationToken cancellationToken)
@@ -645,52 +670,24 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
 
     private async Task RunLoopAsync(long epoch, CancellationToken cancellationToken)
     {
-        var withoutHints = false;
-        var now = true;
-        var failures = 0;
+        var state = new LoopState();
         while (!cancellationToken.IsCancellationRequested && !Ended(epoch))
         {
             try
             {
-                if (!now)
+                if (!state.Now)
                 {
                     await WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                now = false;
-                try
-                {
-                    await WriteUnwrittenCursorAsync(epoch, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
-                {
-                    logger.LogWarning(exception, "The pending cursor statement of epoch {Epoch} failed; it is retried at the next check.", epoch);
-                }
-
+                state.Now = false;
+                await TryWriteUnwrittenCursorAsync(epoch, cancellationToken).ConfigureAwait(false);
                 if (!await PollAsync(cancellationToken).ConfigureAwait(false))
                 {
                     continue;
                 }
 
-                var outcome = await RunPassAsync(epoch, forceFull: false, withoutHints, cancellationToken).ConfigureAwait(false);
-                withoutHints = outcome switch
-                {
-                    PassOutcome.Stalled => true,
-                    PassOutcome.Published or PassOutcome.NothingNew => false,
-                    _ => withoutHints,
-                };
-                failures = outcome switch
-                {
-                    PassOutcome.Stalled or PassOutcome.Failed => failures + 1,
-                    PassOutcome.Published or PassOutcome.NothingNew => 0,
-                    _ => failures,
-                };
-                now = outcome == PassOutcome.Published;
-                if (outcome is PassOutcome.Stalled or PassOutcome.Failed)
-                {
-                    await BackoffAsync(failures, cancellationToken).ConfigureAwait(false);
-                    now = true;
-                }
+                await RunLoopPassAsync(epoch, state, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -700,6 +697,41 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
             {
                 logger.LogWarning(exception, "The applier's poll of epoch {Epoch} failed; it retries at the next tick.", epoch);
             }
+        }
+    }
+
+    private async Task TryWriteUnwrittenCursorAsync(long epoch, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteUnwrittenCursorAsync(epoch, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
+        {
+            logger.LogWarning(exception, "The pending cursor statement of epoch {Epoch} failed; it is retried at the next check.", epoch);
+        }
+    }
+
+    private async Task RunLoopPassAsync(long epoch, LoopState state, CancellationToken cancellationToken)
+    {
+        var outcome = await RunPassAsync(epoch, forceFull: false, state.WithoutHints, cancellationToken).ConfigureAwait(false);
+        state.WithoutHints = outcome switch
+        {
+            PassOutcome.Stalled => true,
+            PassOutcome.Published or PassOutcome.NothingNew => false,
+            _ => state.WithoutHints,
+        };
+        state.Failures = outcome switch
+        {
+            PassOutcome.Stalled or PassOutcome.Failed => state.Failures + 1,
+            PassOutcome.Published or PassOutcome.NothingNew => 0,
+            _ => state.Failures,
+        };
+        state.Now = outcome == PassOutcome.Published;
+        if (outcome is PassOutcome.Stalled or PassOutcome.Failed)
+        {
+            await BackoffAsync(state.Failures, cancellationToken).ConfigureAwait(false);
+            state.Now = true;
         }
     }
 
@@ -812,6 +844,30 @@ internal sealed partial class Applier : IMemberLoad, IDisposable
     }
 
     private readonly record struct Snapshot(long Timeline, string SnapshotId, bool CursorValid, Cursor Head);
+
+    private sealed class LoopState
+    {
+        public bool WithoutHints { get; set; }
+
+        public bool Now { get; set; } = true;
+
+        public int Failures { get; set; }
+    }
+
+    private readonly record struct PassRead(
+        IReadOnlyList<string> Dirty, IReadOnlyList<string> Qualifying, IReadOnlyDictionary<string, IReadOnlySet<string>?> Hints, long Entries);
+
+    private readonly record struct OpenedPass(ApplierPass Pass, IReadOnlyList<string> Kept, IReadOnlyList<string> Reloaded, long Started);
+
+    private readonly record struct PassWork(
+        NpgsqlTransaction Transaction,
+        Snapshot Snapshot,
+        ApplierPass Pass,
+        bool Full,
+        bool WithoutHints,
+        IReadOnlyDictionary<string, IReadOnlySet<string>?> Hints,
+        long Epoch,
+        long Started);
 
     private sealed class PassConnection(NpgsqlConnection connection) : IAsyncDisposable
     {

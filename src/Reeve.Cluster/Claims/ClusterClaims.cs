@@ -43,12 +43,7 @@ internal sealed partial class ClusterClaims : IClusterClaims
         ArgumentNullException.ThrowIfNull(key);
         ClaimKeys.ThrowIfReserved(key);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
-        if (scopes.IsOpen(key))
-        {
-            throw new InvalidOperationException(
-                $"The claim {key} has an open claim-fenced transaction in this process: a grant on another connection would wait for it. End the transaction first.");
-        }
-
+        RefuseOpenScope(key);
         using var outsideCaller = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
         while (true)
         {
@@ -79,19 +74,32 @@ internal sealed partial class ClusterClaims : IClusterClaims
                     return new ClaimResult.Lost(read.Value!.Value.HolderReplica);
             }
 
-            var seen = read.Value!.Value;
-            await points.ReachAsync(ClaimsFaultPoints.GrantBeforeTakeover, cancellationToken).ConfigureAwait(false);
-            if (gate.CheckServing() is not { } takingSeat)
-            {
-                return new ClaimResult.NotServing();
-            }
-
-            var taken = await BoundedAsync(
-                bound => rows.TakeoverAsync(key, seen.Token, takingSeat.ReplicaId, takingSeat.Epoch, ttl, bound), cancellationToken).ConfigureAwait(false);
-            return taken.Value is null && !taken.Cancelled
-                ? new ClaimResult.Lost(seen.HolderReplica)
-                : await AnsweredAsync(key, taken.Value, taken.Cancelled, cancellationToken).ConfigureAwait(false);
+            return await TakeOverAsync(key, read.Value!.Value, ttl, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private void RefuseOpenScope(string key)
+    {
+        if (scopes.IsOpen(key))
+        {
+            throw new InvalidOperationException(
+                $"The claim {key} has an open claim-fenced transaction in this process: a grant on another connection would wait for it. End the transaction first.");
+        }
+    }
+
+    private async Task<ClaimResult> TakeOverAsync(string key, ClaimRead seen, TimeSpan ttl, CancellationToken cancellationToken)
+    {
+        await points.ReachAsync(ClaimsFaultPoints.GrantBeforeTakeover, cancellationToken).ConfigureAwait(false);
+        if (gate.CheckServing() is not { } takingSeat)
+        {
+            return new ClaimResult.NotServing();
+        }
+
+        var taken = await BoundedAsync(
+            bound => rows.TakeoverAsync(key, seen.Token, takingSeat.ReplicaId, takingSeat.Epoch, ttl, bound), cancellationToken).ConfigureAwait(false);
+        return taken.Value is null && !taken.Cancelled
+            ? new ClaimResult.Lost(seen.HolderReplica)
+            : await AnsweredAsync(key, taken.Value, taken.Cancelled, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<bool> ReleaseAsync(string key, Guid token, CancellationToken cancellationToken = default)

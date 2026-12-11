@@ -39,14 +39,7 @@ internal sealed partial class ClusterOnce(
             var inserted = await Bounded(bound => rows.InsertAsync(stored, mode, effect, seat.ReplicaId, seat.Epoch, ttl, bound), cancellationToken).ConfigureAwait(false);
             if (inserted.Value is not null || inserted.Cancelled)
             {
-                if (inserted.Value is not { } granted || !OnceDecisions.MayStart(inserted.Cancelled))
-                {
-                    LogUnknown(logger, LogText.Safe(key));
-                    return new OnceResult.Unknown();
-                }
-
-                await points.ReachAsync(ClaimsFaultPoints.OnceAfterGrant, cancellationToken).ConfigureAwait(false);
-                return await RunGrantedAsync(key, stored, granted, body, cancellationToken).ConfigureAwait(false);
+                return await AfterInsertAsync(key, stored, inserted.Value, inserted.Cancelled, body, cancellationToken).ConfigureAwait(false);
             }
 
             await points.ReachAsync(ClaimsFaultPoints.OnceBeforeRead, cancellationToken).ConfigureAwait(false);
@@ -70,6 +63,19 @@ internal sealed partial class ClusterOnce(
                     return new OnceResult.InDoubt();
             }
         }
+    }
+
+    private async Task<OnceResult> AfterInsertAsync(
+        string key, string stored, Guid? token, bool cancelled, Func<IServiceProvider, string, CancellationToken, Task> body, CancellationToken cancellationToken)
+    {
+        if (token is not { } granted || !OnceDecisions.MayStart(cancelled))
+        {
+            LogUnknown(logger, LogText.Safe(key));
+            return new OnceResult.Unknown();
+        }
+
+        await points.ReachAsync(ClaimsFaultPoints.OnceAfterGrant, cancellationToken).ConfigureAwait(false);
+        return await RunGrantedAsync(key, stored, granted, body, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<OnceResult> RunGrantedAsync(

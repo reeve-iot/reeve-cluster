@@ -31,37 +31,52 @@ internal sealed class BulkOperationGuard : IQueryExpressionInterceptor
             return queryExpression;
         }
 
+        RefuseCapturedWrites(bulk, context, mapping);
+        return queryExpression;
+    }
+
+    private static void RefuseCapturedWrites(MethodCallExpression bulk, DbContext context, IClusterMapping mapping)
+    {
         var rootType = bulk.Method.GetGenericArguments()[0];
         if (IsExecuteDelete(bulk.Method))
         {
-            return MappedTypeOf(mapping, rootType) is { } deleted ? throw Refusal(deleted) : queryExpression;
+            RefuseMapped(mapping, rootType);
+            return;
         }
 
         var selectors = TryGetSelectors(bulk);
         if (selectors is null)
         {
-            return MappedTypeOf(mapping, rootType) is { } unreadable ? throw Refusal(unreadable) : queryExpression;
+            RefuseMapped(mapping, rootType);
+            return;
         }
 
         foreach (var selector in selectors)
         {
-            if (!TryGetTarget(context.Model, selector.Body, out var entityType, out var name))
-            {
-                if (MappedTypeOf(mapping, rootType) is { } unresolved)
-                {
-                    throw Refusal(unresolved);
-                }
+            RefuseSelectedTarget(selector, context, mapping, rootType);
+        }
+    }
 
-                continue;
-            }
-
-            if (CapturedWriteType(mapping, entityType, name) is { } captured)
-            {
-                throw Refusal(captured);
-            }
+    private static void RefuseSelectedTarget(LambdaExpression selector, DbContext context, IClusterMapping mapping, Type rootType)
+    {
+        if (!TryGetTarget(context.Model, selector.Body, out var entityType, out var name))
+        {
+            RefuseMapped(mapping, rootType);
+            return;
         }
 
-        return queryExpression;
+        if (CapturedWriteType(mapping, entityType, name) is { } captured)
+        {
+            throw Refusal(captured);
+        }
+    }
+
+    private static void RefuseMapped(IClusterMapping mapping, Type type)
+    {
+        if (MappedTypeOf(mapping, type) is { } mapped)
+        {
+            throw Refusal(mapped);
+        }
     }
 
     private static bool IsBulkOperation(MethodInfo method) =>

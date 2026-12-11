@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -10,6 +11,7 @@ using Reeve.Cluster.Membership;
 using Reeve.Cluster.Owned;
 using Reeve.Cluster.Wakeup;
 using Unit.Membership;
+using Unit.Status;
 using Unit.Testing;
 
 namespace Unit.Owned;
@@ -420,7 +422,7 @@ public sealed class KeyedResourceTests : IDisposable
         await unit.LostReturned("a").WaitAsync(Wait);
     }
 
-    private KeyedResources Creator(ScriptedCreatorRows creatorRows, Action? nudge = null, Func<string, string, bool>? holds = null) =>
+    private KeyedResources Creator(ScriptedCreatorRows creatorRows, Action? nudge = null, Func<string, string, bool>? holds = null, ILogger<KeyedResources>? logger = null) =>
         new(
             [
                 Kind("conn", AdoptionPolicy.AnyEligible),
@@ -435,7 +437,7 @@ public sealed class KeyedResourceTests : IDisposable
             () => capabilities.Current,
             Options.Create(options),
             time,
-            NullLogger<KeyedResources>.Instance);
+            logger ?? NullLogger<KeyedResources>.Instance);
 
     private static OwnedRead Absent() => new(null, null, null);
 
@@ -457,6 +459,17 @@ public sealed class KeyedResourceTests : IDisposable
         Assert.Equal(1, nudges);
         Assert.Equal(CreateOutcome.AlreadyOwned, await creator.CreateAsync("conn", "b"));
         Assert.Equal(["insert conn/a r1 5", "insert conn/b r1 5"], creatorRows.Writes);
+    }
+
+    [Fact]
+    public async Task O01_a_created_key_is_logged_with_its_tenure_token_and_the_condition_it_was_created_from()
+    {
+        ToServing();
+        var log = new CapturingLogger<KeyedResources>();
+        var creator = Creator(new ScriptedCreatorRows { Reads = { Absent() }, Inserts = { 10 } }, logger: log);
+
+        Assert.Equal(CreateOutcome.Created, await creator.CreateAsync("conn", "a"));
+        Assert.Contains(log.Entries, entry => entry.Level == LogLevel.Information && entry.Message.Contains("conn/a created under tenure 10"));
     }
 
     [Fact]
