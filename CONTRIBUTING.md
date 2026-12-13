@@ -36,6 +36,11 @@ Details are in [Building and releasing](docs/development/building-and-releasing.
 Open pull requests against `main`. The `CI` workflow builds the solution, runs the unit, architecture and analyzer tests and
 runs the Go tests of the linearizability checker. Add a CHANGELOG entry for a change users will notice.
 
+CodeRabbit reviews a pull request once, when it is opened against `main` or a `release/` branch. Later pushes are not
+reviewed automatically: comment `@coderabbitai review` to review the commits since the last review, or
+`@coderabbitai full review` to review the whole change again. Renovate's pull requests are skipped. Its settings live
+in `.coderabbit.yaml`.
+
 Each job runs only when a path it depends on changed: a change to the documentation alone runs neither, and a change to
 `src/` alone skips the checker's tests. The `changes` job in `ci.yml` lists the paths behind each job; when a job
 starts reading files from a new place, add that place to its list. A change to `ci.yml` runs every job, and so does a
