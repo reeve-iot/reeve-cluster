@@ -185,7 +185,8 @@ fault, and the next run corrects what they leave.
 ## Reaching the owner
 `IClusterAsk.AskAsync(kind, key, request, timeout)` delivers a request to the current owner of a key and returns
 `Answered`, `NotTaken` (safe to retry), `TakenUnanswered`, `OwnerLost` or `NoOwner`. Register the handler with
-`AddClusterAskHandler<T>(kind)`. `AskMemberAsync` addresses a named replica, and across processes it needs the Redis
+`AddClusterAskHandler<T>(kind)`. `AskBoundedAsync` caps the wait for an owner and the time the owner has to take the
+request ([Ask](primitives.md#ask)). `AskMemberAsync` addresses a named replica, and across processes it needs the Redis
 relay. A durable command (`IClusterCommands`) is a request stored in PostgreSQL that the owner runs, with a policy you
 declare for an owner change midway.
 

@@ -9,6 +9,8 @@ internal enum ReplacementWait
     None,
 }
 
+internal readonly record struct KeyedBounds(TimeSpan? TakeTimeout, TimeSpan? OwnerWait);
+
 internal static class AskOutcomes
 {
     public static AskStep Next(DeliveryOutcome attempt, bool keyed, bool reResolved) => attempt.Kind switch
@@ -37,6 +39,10 @@ internal static class AskOutcomes
     public static bool IsAnother(AskOwner resolved, AskOwner declined) => resolved.ProcessId != declined.ProcessId || resolved.Token != declined.Token;
 
     public static TimeSpan OwnerWait(TimeSpan timeout, TimeSpan failoverBound) => timeout < failoverBound ? timeout : failoverBound;
+
+    public static TimeSpan Shorter(TimeSpan bound, TimeSpan? limit) => limit is { } shorter && shorter < bound ? shorter : bound;
+
+    public static TimeSpan? TakeBound(TimeSpan? takeTimeout, TimeSpan left) => takeTimeout is { } take ? Shorter(left, take) : null;
 
     public static AskTarget? MemberTarget(string replicaId, AskMemberRow? row) =>
         row is null || row.State == MemberRowState.Draining ? null : new AskTarget(replicaId, row.ProcessId);

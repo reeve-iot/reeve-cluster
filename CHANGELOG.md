@@ -5,7 +5,16 @@ All notable changes to the `Reeve.Cluster` packages (`Reeve.Cluster.Abstractions
 packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a removed or renamed public member is a
 major change.
 
-## Unreleased
+## 1.3.0 - 2026-12-16
+
+### Added
+
+- `IClusterAsk.AskBoundedAsync(kind, key, request, timeout, takeTimeout, ownerWait, ct)` asks the owner of a key with
+  two bounds. Each wait for an owner lasts at most `ownerWait`, so a key no owner serves ends `NoOwner` after it rather
+  than after the kind's failover bound. Each delivery the owner has not taken within `takeTimeout` is withdrawn and ends
+  `NotTaken`, so an owner that crashed inside its lease costs the take bound rather than the whole timeout. The default
+  interface implementation ignores both bounds, as the one of `AskMemberAsync` with a take bound does
+  ([Ask](docs/guide/primitives.md#ask)).
 
 ### Changed
 

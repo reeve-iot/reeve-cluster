@@ -15,7 +15,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ClusterAskServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <typeparamref name="THandler"/> as the handler of the requests <see cref="IClusterAsk.AskAsync"/> delivers to the
+    /// Registers <typeparamref name="THandler"/> as the handler of the requests <see cref="IClusterAsk.AskAsync(string, string, ReadOnlyMemory{byte}, TimeSpan, CancellationToken)"/> delivers to the
     /// owner of a key of <paramref name="kind"/>. The handler is a singleton resolved from the container; it takes an
     /// <c>IServiceScopeFactory</c> for anything scoped. A replica that does not run the kind's keys never takes the request.
     /// </summary>

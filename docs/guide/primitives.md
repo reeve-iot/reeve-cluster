@@ -176,6 +176,13 @@ A handler implements `IAskHandler.HandleAsync(AskRequest, ct)`, and `AskRequest.
 `AskMemberAsync(replicaId, ...)` targets a named replica, and an overload with `takeTimeout` withdraws a request it
 has not taken in time.
 
+`AskAsync` waits for an owner while none serves the key, up to the kind's failover bound, and gives the owner the whole
+timeout to take the request. A caller that prefers a quick "nothing ran" uses
+`AskBoundedAsync(kind, key, request, timeout, takeTimeout, ownerWait, ct)`. Each wait for an owner lasts at most
+`ownerWait` (zero reads the owner once) and then ends `NoOwner`. Each delivery the owner has not taken within
+`takeTimeout` is withdrawn and ends `NotTaken`, so an owner that crashed inside its lease costs the take bound rather than
+the whole timeout. A request taken in time is waited on until the timeout.
+
 | Outcome | Meaning | Retry |
 |---|---|---|
 | `Answered` | The handler returned, or threw (`Error` holds its message) | no |
