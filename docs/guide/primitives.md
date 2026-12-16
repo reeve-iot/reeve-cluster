@@ -184,9 +184,11 @@ timeout to take the request. A caller that prefers a quick "nothing ran" uses
 the whole timeout. A request taken in time is waited on until the timeout, and so is one the owner takes after the bound
 but before the withdrawal lands.
 
-Both take bounds count the target, not Redis. The withdrawal starts once a Redis call in progress at the bound returns,
-and a withdrawal Redis does not confirm leaves the call waiting until its timeout. An
-owner read still running in PostgreSQL at the end of a wait for an owner is cancelled, and the wait ends `NoOwner`.
+A take bound starts when the request is sent, so a slow Redis write spends part of it. The withdrawal starts once a
+Redis call in progress at the bound returns, and a withdrawal Redis does not confirm leaves the call waiting until its
+timeout. The owner wait counts the polls for an owner (every 500 ms), not the database: a slow owner read runs to its end
+within the timeout, and an owner it finds is asked. An owner wait shorter than 500 ms gives no second delivery to an owner
+that declined because the key's tenure had not started on it yet.
 
 | Outcome | Meaning | Retry |
 |---|---|---|

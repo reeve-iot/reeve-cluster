@@ -13,8 +13,6 @@ internal sealed class ScriptedDirectory : IAskDirectory
 
     public Action? OnResolve { get; set; }
 
-    public bool HangsUntilCancelled { get; set; }
-
     public int OwnerResolutions { get; private set; }
 
     public int MemberResolutions { get; private set; }
@@ -38,13 +36,6 @@ internal sealed class ScriptedDirectory : IAskDirectory
         if (Fails is not null)
         {
             return Task.FromException<AskOwner?>(Fails);
-        }
-
-        if (HangsUntilCancelled)
-        {
-            var hanging = new TaskCompletionSource<AskOwner?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            cancellationToken.Register(() => hanging.TrySetCanceled(cancellationToken));
-            return hanging.Task;
         }
 
         return Task.FromResult(owners.Count > 0 ? owners.Dequeue() : Otherwise);

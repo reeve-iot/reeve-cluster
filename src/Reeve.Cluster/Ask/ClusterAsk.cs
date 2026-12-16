@@ -51,11 +51,11 @@ internal sealed class ClusterAsk : IClusterAsk
     public Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken cancellationToken = default) =>
         AskAsync(kind, key, request, timeout, new KeyedBounds(null, null), cancellationToken);
 
-    public Task<AskResult> AskBoundedAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, TimeSpan takeTimeout, TimeSpan ownerWait, CancellationToken cancellationToken = default)
+    public async Task<AskResult> AskBoundedAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, TimeSpan takeTimeout, TimeSpan ownerWait, CancellationToken cancellationToken = default)
     {
         RequireFinite(takeTimeout);
         ArgumentOutOfRangeException.ThrowIfLessThan(ownerWait, TimeSpan.Zero);
-        return AskAsync(kind, key, request, timeout, new KeyedBounds(takeTimeout, ownerWait), cancellationToken);
+        return await AskAsync(kind, key, request, timeout, new KeyedBounds(takeTimeout, ownerWait), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, KeyedBounds bounds, CancellationToken cancellationToken)
@@ -188,14 +188,11 @@ internal sealed class ClusterAsk : IClusterAsk
         string kind, string key, TimeSpan wait, CancellationToken call, CancellationToken caller, AskOwner? declined, ReplacementWait replacement)
     {
         var begun = time.GetTimestamp();
-        using var waitEnds = wait > TimeSpan.Zero ? new CancellationTokenSource(wait, time) : new CancellationTokenSource();
-        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(call, waitEnds.Token);
-        var reading = wait > TimeSpan.Zero ? bounded.Token : call;
         while (true)
         {
             try
             {
-                if (await directory.ResolveOwnerAsync(kind, key, reading).ConfigureAwait(false) is { } owner
+                if (await directory.ResolveOwnerAsync(kind, key, call).ConfigureAwait(false) is { } owner
                     && Acceptable(owner, declined, replacement, begun))
                 {
                     return (owner, null);
@@ -207,29 +204,18 @@ internal sealed class ClusterAsk : IClusterAsk
                     return (null, AskResult.NoOwner);
                 }
 
-                await Task.Delay(left < OwnerPollInterval ? left : OwnerPollInterval, time, reading).ConfigureAwait(false);
+                await Task.Delay(left < OwnerPollInterval ? left : OwnerPollInterval, time, call).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (call.IsCancellationRequested)
+            {
+                return (null, CallerEnded(caller));
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                return (null, ResolutionEnded(exception, kind, key, call, caller, waitEnds.Token));
+                logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", LogText.Safe(kind), LogText.Safe(key));
+                return (null, AskResult.NotTaken);
             }
         }
-    }
-
-    private AskResult ResolutionEnded(Exception exception, string kind, string key, CancellationToken call, CancellationToken caller, CancellationToken waitEnded)
-    {
-        if (call.IsCancellationRequested)
-        {
-            return CallerEnded(caller);
-        }
-
-        if (waitEnded.IsCancellationRequested)
-        {
-            return AskResult.NoOwner;
-        }
-
-        logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", LogText.Safe(kind), LogText.Safe(key));
-        return AskResult.NotTaken;
     }
 
     private async Task<DeliveryOutcome> DeliverAsync(AskTarget target, AskDelivery delivery, TimeSpan remaining, TimeSpan? takeTimeout, CancellationToken call)
