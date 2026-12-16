@@ -176,6 +176,20 @@ A handler implements `IAskHandler.HandleAsync(AskRequest, ct)`, and `AskRequest.
 `AskMemberAsync(replicaId, ...)` targets a named replica, and an overload with `takeTimeout` withdraws a request it
 has not taken in time.
 
+`AskAsync` waits for an owner while none serves the key, up to the kind's failover bound, and gives the owner the whole
+timeout to take the request. A caller that prefers a quick "nothing ran" uses
+`AskBoundedAsync(kind, key, request, timeout, takeTimeout, ownerWait, ct)`. Each wait for an owner lasts at most
+`ownerWait` (zero reads the owner once) and then ends `NoOwner`. Each delivery the owner has not taken within
+`takeTimeout` is withdrawn and ends `NotTaken`, so an owner that crashed inside its lease costs the take bound rather than
+the whole timeout. A request taken in time is waited on until the timeout, and so is one the owner takes after the bound
+but before the withdrawal lands.
+
+A take bound starts when the request is sent, so a slow Redis write spends part of it. The withdrawal starts once a
+Redis call in progress at the bound returns, and a withdrawal Redis does not confirm leaves the call waiting until its
+timeout. The owner wait counts the polls for an owner (every 500 ms), not the database: a slow owner read runs to its end
+within the timeout, and an owner it finds is asked. An owner wait shorter than 500 ms gives no second delivery to an owner
+that declined because the key's tenure had not started on it yet.
+
 | Outcome | Meaning | Retry |
 |---|---|---|
 | `Answered` | The handler returned, or threw (`Error` holds its message) | no |

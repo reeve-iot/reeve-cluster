@@ -1076,3 +1076,4 @@ override Reeve.Cluster.SlotHolder.ToString() -> string!
 static Reeve.Cluster.SlotHolder.operator !=(Reeve.Cluster.SlotHolder? left, Reeve.Cluster.SlotHolder? right) -> bool
 static Reeve.Cluster.SlotHolder.operator ==(Reeve.Cluster.SlotHolder? left, Reeve.Cluster.SlotHolder? right) -> bool
 Reeve.Cluster.ClusterConfigurationReason.RedisOptionsInvalid = 17 -> Reeve.Cluster.ClusterConfigurationReason
+Reeve.Cluster.IClusterAsk.AskBoundedAsync(string! kind, string! key, System.ReadOnlyMemory<byte> request, System.TimeSpan timeout, System.TimeSpan takeTimeout, System.TimeSpan ownerWait, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Reeve.Cluster.AskResult!>!

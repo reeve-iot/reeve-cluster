@@ -287,6 +287,161 @@ public sealed class ClusterAskTests
     }
 
     [Fact]
+    public async Task A_keyed_request_with_bounds_carries_the_take_bound_to_the_transport_and_one_without_carries_none()
+    {
+        directory.Otherwise = Remote(other1, 7);
+        transport.Then(Answers(1));
+
+        await Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+        await Create().AskAsync(Kind, Key, Request, TimeSpan.FromSeconds(5));
+
+        Assert.Equal([TimeSpan.FromSeconds(1), null], transport.TakeBounds);
+    }
+
+    [Fact]
+    public async Task A_take_bound_longer_than_what_is_left_of_the_timeout_is_cut_to_it()
+    {
+        directory.Otherwise = Remote(other1, 7);
+        transport.Then(Answers(1));
+        directory.OnResolve = () => time.Advance(TimeSpan.FromMilliseconds(600));
+
+        await Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(2));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(400), Assert.Single(transport.TakeBounds));
+    }
+
+    [Fact]
+    public async Task The_delivery_after_a_decline_gets_the_whole_take_bound_again()
+    {
+        directory.Then(Remote(other1, 7)).Then(Remote(other2, 9, "c"));
+        transport.Then(Declines).Then(Answers(1));
+        directory.OnResolve = () => time.Advance(TimeSpan.FromMilliseconds(600));
+
+        var result = await Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+
+        Assert.Equal(AskOutcome.Answered, result.Outcome);
+        Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)], transport.TakeBounds);
+    }
+
+    [Fact]
+    public async Task A_key_with_no_serving_owner_is_NoOwner_once_the_owner_wait_passes()
+    {
+        var (result, moved) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.NoOwner, result.Outcome);
+        Assert.Equal(TimeSpan.FromSeconds(2), moved);
+        Assert.Empty(transport.Deliveries);
+    }
+
+    [Fact]
+    public async Task A_zero_owner_wait_reads_the_owner_once_and_a_key_with_no_owner_is_NoOwner_at_once()
+    {
+        var (result, moved) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.Zero), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.NoOwner, result.Outcome);
+        Assert.Equal(TimeSpan.Zero, moved);
+        Assert.Equal(1, directory.OwnerResolutions);
+    }
+
+    [Fact]
+    public async Task An_owner_found_by_the_read_at_the_end_of_the_owner_wait_is_asked()
+    {
+        directory.Then(null).Then(null).Then(null).Then(null).Then(Remote(other1, 7));
+        transport.Then(Answers(1));
+
+        var (result, moved) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.Answered, result.Outcome);
+        Assert.Equal(TimeSpan.FromSeconds(2), moved);
+        Assert.Equal(5, directory.OwnerResolutions);
+    }
+
+    [Fact]
+    public async Task An_owner_found_by_a_read_that_ends_after_the_owner_wait_is_still_asked()
+    {
+        directory.Then(Remote(other1, 7));
+        transport.Then(Answers(1));
+        directory.OnResolve = () => time.Advance(TimeSpan.FromSeconds(3));
+
+        var result = await Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+
+        Assert.Equal(AskOutcome.Answered, result.Outcome);
+    }
+
+    [Fact]
+    public async Task An_owner_wait_shorter_than_the_poll_interval_gets_no_second_delivery_to_an_owner_whose_tenure_had_not_started()
+    {
+        directory.Otherwise = Remote(other1, 7);
+        transport.Then(DeclinesFor(DeclineReason.Absent)).Then(Answers(1));
+
+        var (shorter, _) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(400)), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.NoOwner, shorter.Outcome);
+        Assert.Single(transport.Deliveries);
+    }
+
+    [Fact]
+    public async Task An_owner_wait_of_one_poll_interval_delivers_again_to_an_owner_whose_tenure_had_not_started()
+    {
+        directory.Otherwise = Remote(other1, 7);
+        transport.Then(DeclinesFor(DeclineReason.Absent)).Then(Answers(1));
+
+        var (result, _) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), ClusterAsk.OwnerPollInterval), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.Answered, result.Outcome);
+        Assert.Equal(2, transport.Deliveries.Count);
+    }
+
+    [Fact]
+    public async Task The_wait_after_a_decline_is_also_at_most_the_owner_wait()
+    {
+        directory.Otherwise = Remote(other1, 7);
+        transport.Then(DeclinesFor(DeclineReason.Stopping)).Then(Answers(1));
+
+        var (result, moved) = await RunAsync(
+            () => Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(AskOutcome.NoOwner, result.Outcome);
+        Assert.Equal(TimeSpan.FromSeconds(2), moved);
+        Assert.Single(transport.Deliveries);
+    }
+
+    [Fact]
+    public async Task An_owner_wait_longer_than_the_failover_bound_waits_only_the_failover_bound()
+    {
+        var options = new ClusterOptions
+        {
+            ReplicaId = "a",
+            LeaseTtl = TimeSpan.FromSeconds(3),
+            PlacementInterval = TimeSpan.FromSeconds(1),
+            FencedTransactionTimeout = TimeSpan.FromSeconds(1),
+        };
+        var (result, moved) = await RunAsync(() => new ClusterAsk(directory, inbound, transport, self, [], Options.Create(options), time, NullLogger<ClusterAsk>.Instance)
+            .AskBoundedAsync(Kind, Key, Request, TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5)), TimeSpan.FromSeconds(20));
+
+        Assert.Equal(AskOutcome.NoOwner, result.Outcome);
+        Assert.Equal(TimeSpan.FromSeconds(7), moved);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(1000, -1)]
+    public async Task A_take_bound_that_is_not_positive_or_a_negative_owner_wait_is_refused(int takeMilliseconds, int waitMilliseconds)
+    {
+        directory.Otherwise = Remote(other1, 7);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Create().AskBoundedAsync(
+            Kind, Key, Request, TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(takeMilliseconds), TimeSpan.FromMilliseconds(waitMilliseconds)));
+        Assert.Empty(transport.Deliveries);
+    }
+
+    [Fact]
     public async Task A_caller_that_cancels_while_waiting_for_an_owner_gets_NotTaken()
     {
         using var cancel = new CancellationTokenSource();

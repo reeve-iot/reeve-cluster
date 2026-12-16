@@ -94,6 +94,34 @@ public interface IClusterAsk
     Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// As <see cref="AskAsync(string, string, ReadOnlyMemory{byte}, TimeSpan, CancellationToken)"/>, with two bounds that make a
+    /// missing or crashed owner cost the caller little. Each wait for an owner, the first and the one after a decline, is at most
+    /// <paramref name="ownerWait"/> (and still at most the failover bound): a key no owner serves ends
+    /// <see cref="AskOutcome.NoOwner"/> once it has passed, and a zero wait reads the owner once. Each delivery the owner has not
+    /// taken within <paramref name="takeTimeout"/> of that delivery is withdrawn and ends <see cref="AskOutcome.NotTaken"/>, unless a
+    /// connection to Redis failed or came back during the call, which gives <see cref="AskOutcome.TakenUnanswered"/>; an owner that
+    /// crashed inside its lease or lost Redis costs the take bound, not the whole timeout. A request taken by then is waited on for
+    /// its answer until <paramref name="timeout"/>, and so is one the owner takes after the bound but before the withdrawal lands.
+    /// The take bound starts when the request is sent, so a slow Redis write spends part of it; the withdrawal at the bound takes up
+    /// to a second more, starts once a Redis call in progress at the bound returns, and when Redis does not confirm it leaves the
+    /// call waiting until <paramref name="timeout"/>. The owner wait counts polls for an owner, not the database: an owner read runs
+    /// to its end within <paramref name="timeout"/>, and an owner it finds is asked even when the read ended after the wait. A wait
+    /// shorter than the poll interval (500 ms) gives no second delivery to an owner that declined because the key's tenure had not
+    /// started on it yet. A delivery to this process is taken at once. The default implementation ignores both bounds; the
+    /// library's validates them.
+    /// </summary>
+    /// <param name="kind">The kind of the owned key.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="request">The request's bytes, handed to the handler registered for <paramref name="kind"/>.</param>
+    /// <param name="timeout">How long the call may take, finite and positive.</param>
+    /// <param name="takeTimeout">How long the owner has to take each delivery, finite and positive.</param>
+    /// <param name="ownerWait">How long each wait for an owner may last, finite and not negative.</param>
+    /// <param name="cancellationToken">Ends the call.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> or <paramref name="takeTimeout"/> is not finite and positive, or <paramref name="ownerWait"/> is negative.</exception>
+    Task<AskResult> AskBoundedAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, TimeSpan takeTimeout, TimeSpan ownerWait, CancellationToken cancellationToken = default) =>
+        AskAsync(kind, key, request, timeout, cancellationToken);
+
+    /// <summary>
     /// Delivers <paramref name="request"/> to the replica <paramref name="replicaId"/> in any phase, a fenced one included. The
     /// target's <c>process_id</c> is read from its member row per call, in any row state: no row, or a <c>draining</c> row (its
     /// process has exited), ends <see cref="AskOutcome.NotTaken"/> at once with nothing delivered.
@@ -110,7 +138,9 @@ public interface IClusterAsk
     /// taken within <paramref name="takeTimeout"/> of the call is withdrawn and ends <see cref="AskOutcome.NotTaken"/>, unless a
     /// connection to Redis failed or came back during the call, which gives <see cref="AskOutcome.TakenUnanswered"/>. A target
     /// that crashed inside its lease or lost Redis costs the caller the take bound, not the whole timeout. A request taken by then
-    /// is waited on for its answer until <paramref name="timeout"/>. The withdrawal at the bound takes up to a second more. The default
+    /// is waited on for its answer until <paramref name="timeout"/>, and so is one the target takes after the bound but before the
+    /// withdrawal lands. The withdrawal at the bound takes up to a second more; it starts once a Redis call in progress at the bound
+    /// returns, and a withdrawal Redis does not confirm leaves the call waiting until <paramref name="timeout"/>. The default
     /// implementation ignores the take bound; the library's validates it.
     /// </summary>
     /// <param name="replicaId">The replica.</param>

@@ -48,7 +48,17 @@ internal sealed class ClusterAsk : IClusterAsk
         replicaId = this.options.ReplicaId ?? throw new ArgumentException("ReplicaId is required.", nameof(options));
     }
 
-    public async Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        AskAsync(kind, key, request, timeout, new KeyedBounds(null, null), cancellationToken);
+
+    public async Task<AskResult> AskBoundedAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, TimeSpan takeTimeout, TimeSpan ownerWait, CancellationToken cancellationToken = default)
+    {
+        RequireFinite(takeTimeout);
+        ArgumentOutOfRangeException.ThrowIfLessThan(ownerWait, TimeSpan.Zero);
+        return await AskAsync(kind, key, request, timeout, new KeyedBounds(takeTimeout, ownerWait), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AskResult> AskAsync(string kind, string key, ReadOnlyMemory<byte> request, TimeSpan timeout, KeyedBounds bounds, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(kind);
         ArgumentNullException.ThrowIfNull(key);
@@ -57,7 +67,7 @@ internal sealed class ClusterAsk : IClusterAsk
         var started = time.GetTimestamp();
         using var deadline = new CancellationTokenSource(timeout, time);
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
-        var failoverBound = FailoverBound(kind);
+        var ownerBound = AskOutcomes.Shorter(FailoverBound(kind), bounds.OwnerWait);
         AskOwner? declined = null;
         var wait = ReplacementWait.OtherOwner;
         while (true)
@@ -68,7 +78,7 @@ internal sealed class ClusterAsk : IClusterAsk
                 return AskResult.NotTaken;
             }
 
-            var resolved = await ResolveOwnerAsync(kind, key, AskOutcomes.OwnerWait(remaining, failoverBound), call.Token, cancellationToken, declined, wait).ConfigureAwait(false);
+            var resolved = await ResolveOwnerAsync(kind, key, AskOutcomes.OwnerWait(remaining, ownerBound), call.Token, cancellationToken, declined, wait).ConfigureAwait(false);
             if (resolved.Result is { } ended)
             {
                 return ended;
@@ -81,7 +91,8 @@ internal sealed class ClusterAsk : IClusterAsk
             }
 
             var owner = resolved.Owner!;
-            var attempt = await DeliverAsync(new AskTarget(owner.ReplicaId, owner.ProcessId), new AskDelivery(kind, key, owner.Token, request), left, takeTimeout: null, call.Token).ConfigureAwait(false);
+            var attempt = await DeliverAsync(
+                new AskTarget(owner.ReplicaId, owner.ProcessId), new AskDelivery(kind, key, owner.Token, request), left, AskOutcomes.TakeBound(bounds.TakeTimeout, left), call.Token).ConfigureAwait(false);
             var step = AskOutcomes.Next(attempt, keyed: true, reResolved: declined is not null);
             if (step.Result is { } result)
             {
