@@ -101,8 +101,11 @@ public interface IClusterAsk
     /// taken within <paramref name="takeTimeout"/> of that delivery is withdrawn and ends <see cref="AskOutcome.NotTaken"/>, unless a
     /// connection to Redis failed or came back during the call, which gives <see cref="AskOutcome.TakenUnanswered"/>; an owner that
     /// crashed inside its lease or lost Redis costs the take bound, not the whole timeout. A request taken by then is waited on for
-    /// its answer until <paramref name="timeout"/>. The withdrawal at the bound takes up to a second more. A delivery to this process
-    /// is taken at once. The default implementation ignores both bounds; the library's validates them.
+    /// its answer until <paramref name="timeout"/>, and so is one the owner takes after the bound but before the withdrawal lands.
+    /// The withdrawal at the bound takes up to a second more; it starts once a Redis call in progress at the bound returns, and a
+    /// withdrawal Redis does not confirm leaves the call waiting until <paramref name="timeout"/>. The bounds count the owner, not
+    /// a slow database or Redis: an owner read in progress at the end of a wait is cancelled. A delivery to this process is taken
+    /// at once. The default implementation ignores both bounds; the library's validates them.
     /// </summary>
     /// <param name="kind">The kind of the owned key.</param>
     /// <param name="key">The key.</param>
@@ -132,7 +135,9 @@ public interface IClusterAsk
     /// taken within <paramref name="takeTimeout"/> of the call is withdrawn and ends <see cref="AskOutcome.NotTaken"/>, unless a
     /// connection to Redis failed or came back during the call, which gives <see cref="AskOutcome.TakenUnanswered"/>. A target
     /// that crashed inside its lease or lost Redis costs the caller the take bound, not the whole timeout. A request taken by then
-    /// is waited on for its answer until <paramref name="timeout"/>. The withdrawal at the bound takes up to a second more. The default
+    /// is waited on for its answer until <paramref name="timeout"/>, and so is one the target takes after the bound but before the
+    /// withdrawal lands. The withdrawal at the bound takes up to a second more; it starts once a Redis call in progress at the bound
+    /// returns, and a withdrawal Redis does not confirm leaves the call waiting until <paramref name="timeout"/>. The default
     /// implementation ignores the take bound; the library's validates it.
     /// </summary>
     /// <param name="replicaId">The replica.</param>

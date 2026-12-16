@@ -358,6 +358,40 @@ public sealed class ClusterAskTests
     }
 
     [Fact]
+    public async Task An_owner_read_the_database_has_not_answered_by_the_end_of_the_owner_wait_is_NoOwner()
+    {
+        directory.HangsUntilCancelled = true;
+        var ask = Create().AskBoundedAsync(Kind, Key, Request, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+        await time.TimerAsync(TimeSpan.FromSeconds(2));
+
+        time.Advance(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(AskOutcome.NoOwner, (await ask.WaitAsync(TimeSpan.FromSeconds(30))).Outcome);
+        Assert.Empty(transport.Deliveries);
+    }
+
+    [Fact]
+    public async Task An_owner_read_the_database_has_not_answered_by_the_failover_bound_is_NoOwner()
+    {
+        var options = new ClusterOptions
+        {
+            ReplicaId = "a",
+            LeaseTtl = TimeSpan.FromSeconds(3),
+            PlacementInterval = TimeSpan.FromSeconds(1),
+            FencedTransactionTimeout = TimeSpan.FromSeconds(1),
+        };
+        directory.HangsUntilCancelled = true;
+        var ask = new ClusterAsk(directory, inbound, transport, self, [], Options.Create(options), time, NullLogger<ClusterAsk>.Instance)
+            .AskAsync(Kind, Key, Request, TimeSpan.FromMinutes(10));
+        await time.TimerAsync(TimeSpan.FromSeconds(7));
+
+        time.Advance(TimeSpan.FromSeconds(7));
+
+        Assert.Equal(AskOutcome.NoOwner, (await ask.WaitAsync(TimeSpan.FromSeconds(30))).Outcome);
+        Assert.Empty(transport.Deliveries);
+    }
+
+    [Fact]
     public async Task The_wait_after_a_decline_is_also_at_most_the_owner_wait()
     {
         directory.Otherwise = Remote(other1, 7);

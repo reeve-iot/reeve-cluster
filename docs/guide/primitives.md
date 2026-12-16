@@ -181,7 +181,12 @@ timeout to take the request. A caller that prefers a quick "nothing ran" uses
 `AskBoundedAsync(kind, key, request, timeout, takeTimeout, ownerWait, ct)`. Each wait for an owner lasts at most
 `ownerWait` (zero reads the owner once) and then ends `NoOwner`. Each delivery the owner has not taken within
 `takeTimeout` is withdrawn and ends `NotTaken`, so an owner that crashed inside its lease costs the take bound rather than
-the whole timeout. A request taken in time is waited on until the timeout.
+the whole timeout. A request taken in time is waited on until the timeout, and so is one the owner takes after the bound
+but before the withdrawal lands.
+
+Both take bounds count the target, not Redis. The withdrawal starts once a Redis call in progress at the bound returns,
+and a withdrawal Redis does not confirm leaves the call waiting until its timeout. An
+owner read still running in PostgreSQL at the end of a wait for an owner is cancelled, and the wait ends `NoOwner`.
 
 | Outcome | Meaning | Retry |
 |---|---|---|

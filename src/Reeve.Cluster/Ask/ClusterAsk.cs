@@ -188,11 +188,14 @@ internal sealed class ClusterAsk : IClusterAsk
         string kind, string key, TimeSpan wait, CancellationToken call, CancellationToken caller, AskOwner? declined, ReplacementWait replacement)
     {
         var begun = time.GetTimestamp();
+        using var waitEnds = wait > TimeSpan.Zero ? new CancellationTokenSource(wait, time) : new CancellationTokenSource();
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(call, waitEnds.Token);
+        var reading = wait > TimeSpan.Zero ? bounded.Token : call;
         while (true)
         {
             try
             {
-                if (await directory.ResolveOwnerAsync(kind, key, call).ConfigureAwait(false) is { } owner
+                if (await directory.ResolveOwnerAsync(kind, key, reading).ConfigureAwait(false) is { } owner
                     && Acceptable(owner, declined, replacement, begun))
                 {
                     return (owner, null);
@@ -204,18 +207,29 @@ internal sealed class ClusterAsk : IClusterAsk
                     return (null, AskResult.NoOwner);
                 }
 
-                await Task.Delay(left < OwnerPollInterval ? left : OwnerPollInterval, time, call).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (call.IsCancellationRequested)
-            {
-                return (null, CallerEnded(caller));
+                await Task.Delay(left < OwnerPollInterval ? left : OwnerPollInterval, time, reading).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", LogText.Safe(kind), LogText.Safe(key));
-                return (null, AskResult.NotTaken);
+                return (null, ResolutionEnded(exception, kind, key, call, caller, waitEnds.Token));
             }
         }
+    }
+
+    private AskResult ResolutionEnded(Exception exception, string kind, string key, CancellationToken call, CancellationToken caller, CancellationToken waitEnded)
+    {
+        if (call.IsCancellationRequested)
+        {
+            return CallerEnded(caller);
+        }
+
+        if (waitEnded.IsCancellationRequested)
+        {
+            return AskResult.NoOwner;
+        }
+
+        logger.LogWarning(exception, "The owner of {Kind}/{Key} was not read; the request was not delivered.", LogText.Safe(kind), LogText.Safe(key));
+        return AskResult.NotTaken;
     }
 
     private async Task<DeliveryOutcome> DeliverAsync(AskTarget target, AskDelivery delivery, TimeSpan remaining, TimeSpan? takeTimeout, CancellationToken call)
